@@ -21,7 +21,7 @@ const DEFAULTS = {
   staticUrl: 'https://static.bloxity.io',
 }
 
-const GAME_FALLBACK = '1-centipede-legs'
+const GAME_FALLBACK = 'porepop-remove-blackheads-asmr'
 
 /** 'https://x.io/' -> 'https://x.io', so paths can be appended with a single '/'. */
 const trimUrl = (url) => String(url).replace(/\/+$/, '')
@@ -62,6 +62,12 @@ export function readBloxityEnv(env = process.env) {
 
 /** This process's settings. */
 export const bloxity = readBloxityEnv()
+
+/**
+ * Whether this server runs the game before this one, +1 Centipede Legs (BLOXITY_GAME_ID says so).
+ * Its rooms, leaderboards and event knobs would otherwise turn up on PorePop's page.
+ */
+export const isCentipede = bloxity.gameId === '1-centipede-legs'
 
 /** `bloxity.apiUrl` + `path` ('/v1/...'). */
 export const apiUrl = (path, settings = bloxity) => `${settings.apiUrl}${path}`

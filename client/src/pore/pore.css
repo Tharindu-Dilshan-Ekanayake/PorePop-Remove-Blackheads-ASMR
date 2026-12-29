@@ -1,0 +1,335 @@
+/* The spa's menus. Flat colours only (no gradients or blurs: they stall weak GPUs), and only
+   transform and opacity ever move. */
+.po {
+  --ink: #4a2c24;
+  --cream: #fffaf3;
+  --rose: #e8856c;
+  --edge: #5a3a30;
+  /* The top left corner belongs to the site that hosts the game: its logos go there, and nothing of
+     ours, on any screen. This is how much room they get (`under` and `beside`: where ours starts). */
+  --logo-w: 150px;
+  --logo-h: 48px;
+  --under: calc(var(--logo-h) + 14px + env(safe-area-inset-top));
+  --beside: calc(var(--logo-w) + 14px + env(safe-area-inset-left));
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: #f6f5f0;
+  color: var(--ink);
+  font-family: Montserrat, system-ui, sans-serif;
+  font-weight: 700;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.po-room { position: absolute; inset: 0; width: 100%; height: 100%; }
+.po button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.po-hud { position: absolute; inset: 0; pointer-events: none; }
+.po-hud button { pointer-events: auto; }
+/* Readable on skin of any colour and on the pale room. */
+.po-out {
+  color: #fff;
+  -webkit-text-stroke: 3.5px var(--edge);
+  paint-order: stroke fill;
+}
+.po-chip { display: flex; align-items: center; gap: 6px; border-radius: 999px; background: var(--cream); border: 2px solid var(--edge); padding: 4px 12px 4px 6px; font-size: 16px; }
+.po-round { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--cream); border: 2px solid var(--edge); transition: transform 0.1s; }
+.po-round:active, .po-btn:active { transform: scale(0.94); }
+.po-round { position: relative; }
+.po-round.on { background: #ffcfbd; }
+.po-round.big { background: var(--rose); color: #fff; }
+.want { position: absolute; right: -2px; top: -2px; width: 14px; height: 14px; border-radius: 50%; background: #ff5a43; border: 2px solid #fff; }
+.po-tag { font-size: 12px; line-height: 1; margin-top: 4px; }
+
+.po-coins { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: var(--under); display: flex; align-items: center; gap: 8px; }
+.po-level { display: grid; gap: 3px; width: 62px; padding: 4px 9px 6px; border-radius: 14px; background: var(--cream); border: 2px solid var(--edge); text-align: left; }
+.po-level b { font-size: 13px; line-height: 1; }
+.po-level .po-bar { display: block; height: 6px; margin: 0; border-width: 1px; }
+.po-top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; width: min(290px, 38vw); transform: translateX(-50%); text-align: center; }
+.po-card2 { padding: 5px 13px 6px; border-radius: 16px; background: var(--cream); border: 2px solid var(--edge); }
+.po-card2 .who { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; white-space: nowrap; }
+.po-card2 em { margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: #ffd774; font-style: normal; font-size: 11px; }
+.po-combo { margin-top: 6px; font-size: 19px; font-weight: 800; animation: po-hop 0.18s ease-out; }
+.po-combo.hot { font-size: 25px; color: #ffd774; }
+@keyframes po-hop { from { transform: scale(1.3); } }
+.po-clock { display: inline-flex; align-items: center; gap: 12px; padding: 4px 18px; border-radius: 20px; background: var(--cream); border: 3px solid var(--edge); }
+.po-clock b { font-size: 34px; line-height: 1.1; min-width: 46px; font-weight: 800; }
+.po-clock span { font-size: 15px; }
+.po-clock.last b { color: #d8432c; }
+.po-count { position: absolute; left: 50%; top: 38%; width: 160px; margin-left: -80px; text-align: center; font-size: 110px; line-height: 1; font-weight: 800; -webkit-text-stroke-width: 9px; animation: po-hop 0.3s ease-out; }
+.po-over { width: min(330px, 92vw); padding: 18px 20px; border-radius: 26px; background: var(--cream); border: 3px solid var(--edge); text-align: center; pointer-events: auto; animation: po-in 0.2s ease-out; }
+.po-over h2 { margin: 0; font-size: 22px; font-weight: 800; }
+.po-over .score { font-size: 64px; line-height: 1.1; font-weight: 800; color: var(--rose); }
+.po-over p { display: flex; justify-content: center; align-items: center; gap: 4px; margin: 0 0 14px; font-size: 14px; }
+.po-over .two { display: flex; justify-content: center; gap: 10px; }
+.po-over .link { margin-top: 10px; padding: 8px; text-decoration: underline; font-size: 13.5px; }
+.po-bar { position: relative; height: 8px; margin-top: 6px; border-radius: 8px; background: rgba(90, 58, 48, 0.28); border: 1.5px solid var(--edge); }
+/* No rounded clip and nothing moving inside: that cost a 100 ms freeze on the first pops. */
+.po-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: #ffb458; }
+.po-stages { display: flex; justify-content: center; gap: 6px; margin-top: 5px; font-size: 11px; }
+.po-stages { justify-content: space-between; }
+.po-stages span { color: #9a7d70; }
+.po-stages .past { color: #3f8f7c; }
+.po-stages .now { padding: 0 6px; border-radius: 7px; background: #ffd9ca; color: var(--ink); }
+/* The client's wish, or the four steps of a boss pore. */
+.po-wish { display: flex; align-items: center; gap: 5px; margin-top: 4px; padding-top: 4px; border-top: 1.5px solid #ecdccd; font-size: 12px; line-height: 16px; text-align: left; }
+.po-wish svg { flex: none; }
+.po-wish span { flex: 1; }
+.po-wish b { display: flex; align-items: center; gap: 2px; }
+.po-wish.met { color: #2f7d6a; }
+.po-wish.missed { opacity: 0.45; }
+.po-boss { display: flex; gap: 6px; margin-top: 5px; }
+.po-boss span { position: relative; flex: 1; display: grid; place-items: center; height: 32px; border-radius: 9px; background: #f1e4d8; border: 1.5px solid transparent; }
+.po-boss span:not(.now):not(.past) .po-pic { opacity: 0.7; }
+.po-boss .now { background: #ffe9b8; border-color: var(--edge); }
+.po-boss .past { background: #dff1ea; color: #3f8f7c; }
+.po-boss i { position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 4px; background: #4fb39a; }
+.po-found { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 2px 14px 2px 6px; border-radius: 16px; background: var(--cream); border: 2px solid var(--edge); font-size: 13.5px; pointer-events: auto; }
+
+.po-corner { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); display: flex; gap: 8px; }
+.po-left { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: 50%; display: flex; flex-direction: column; gap: 12px; align-items: center; transform: translateY(-56%); text-align: center; }
+.po-left > div { display: grid; justify-items: center; }
+
+.po-rail { position: absolute; right: calc(8px + env(safe-area-inset-right)); top: 64px; bottom: 66px; width: 72px; display: flex; flex-direction: column; justify-content: safe center; gap: 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto; padding: 4px 0; }
+.po-rail::-webkit-scrollbar { display: none; }
+.po-tool { position: relative; flex: none; display: grid; place-items: center; width: 62px; height: 60px; margin: 0 auto; border-radius: 18px; background: none; border: 2px solid transparent; transition: transform 0.12s; }
+.po-tool.on { background: var(--cream); border-color: var(--edge); transform: scale(1.1); }
+.po-tool.off { opacity: 0.8; }
+.po-pic { display: block; pointer-events: none; }
+.po-tool .cost { position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%); display: flex; align-items: center; gap: 1px; padding: 0 6px 0 3px; border-radius: 9px; background: var(--cream); border: 1.5px solid var(--edge); font-size: 11px; line-height: 15px; }
+.po-tool .want { position: absolute; right: 1px; top: 1px; width: 13px; height: 13px; border-radius: 50%; background: #ff6d54; border: 2px solid #fff; }
+
+.po-foot { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; text-align: center; max-width: min(520px, calc(100% - 330px)); padding: 5px 14px 6px; border-radius: 16px; background: var(--cream); border: 2px solid var(--edge); }
+.po-foot b { display: block; font-size: 15px; }
+.po-foot small { display: block; font-size: 12.5px; font-weight: 600; margin-top: 2px; }
+.po-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 8px; }
+.po-turn { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 8px; }
+
+.po-dew { position: absolute; left: 76px; bottom: 66px; display: flex; align-items: flex-end; gap: 6px; max-width: min(330px, 46vw); animation: po-in 0.25s ease-out; }
+.po-dew svg { flex: none; }
+.po-dew p { margin: 0; }
+.po-dew .steps { display: flex; align-items: center; gap: 5px; margin-top: 6px; }
+.po-dew .steps i { width: 8px; height: 8px; border-radius: 50%; background: #e3d3c4; }
+.po-dew .steps i.done { background: #4fb39a; }
+.po-dew .steps i.now { background: var(--rose); transform: scale(1.35); }
+.po-dew .steps button { margin: -8px -6px -8px auto; padding: 8px 8px; font-size: 12.5px; text-decoration: underline; pointer-events: auto; }
+.po-dew .bubble { margin: 0 0 14px; padding: 9px 13px; border-radius: 16px 16px 16px 4px; background: var(--cream); border: 2px solid var(--edge); font-size: 13.5px; line-height: 1.3; }
+@keyframes po-in { from { transform: translateY(14px); opacity: 0; } }
+.po-ring { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
+.po-ring i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; border: 3px solid #fff; outline: 2px solid var(--edge); outline-offset: -1px; animation: po-pulse 1s ease-in-out infinite alternate; }
+@keyframes po-pulse { from { transform: scale(0.82); } to { transform: scale(1.08); } }
+.po-ring .finger { position: absolute; left: -23px; top: -4px; width: 48px; height: 64px; transition: opacity 0.15s; }
+.po-ring.busy .finger { opacity: 0; }
+.finger.hold { animation: po-press 1.7s ease-in-out infinite; }
+.finger.pull { animation: po-pull 2.2s ease-in-out infinite; }
+.finger.rub { animation: po-rub 1.5s ease-in-out infinite alternate; }
+@keyframes po-press { 0%, 100% { transform: translate(12px, 20px) scale(1.12); } 25%, 80% { transform: none; } }
+@keyframes po-pull { 0% { transform: translate(10px, 16px) scale(1.12); } 20%, 30% { transform: none; } 85%, 100% { transform: translate(64px, -38px); } }
+@keyframes po-rub { from { transform: translate(-34px, 4px); } to { transform: translate(34px, -4px); } }
+.po-round.hint { animation: po-pulse 0.7s ease-in-out infinite alternate; }
+.po-tool.later { opacity: 0.35; }
+.po-gain { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 3px; opacity: 0; font-size: 16px; will-change: transform, opacity; }
+
+.po-btn { -webkit-text-stroke: 0; border: 2.5px solid var(--edge); border-radius: 16px; background: var(--rose); color: #fff !important; padding: 11px 22px; font-size: 16px; font-weight: 800 !important; transition: transform 0.1s; }
+.po-btn.small { padding: 6px 13px; font-size: 13.5px; }
+.po-btn.wide { width: 100%; margin: 10px 0 6px; }
+.po-btn.soft { background: var(--cream); color: var(--ink) !important; }
+.po-btn:disabled { background: #d8cbc0; color: #8d7a70 !important; cursor: default; }
+.po-shade { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(74, 44, 36, 0.38); padding: var(--under) 10px 10px; z-index: 5; }
+.po-panel { position: relative; width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; border-radius: 24px; background: var(--cream); border: 3px solid var(--edge); animation: po-in 0.2s ease-out; overflow: hidden; }
+.po-panel header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 20px; border-bottom: 2px solid #ecdccd; font-size: 20px; font-weight: 800; }
+.po-scroll { overflow-y: auto; padding: 10px 14px 14px; overscroll-behavior: contain; }
+.po-item { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-bottom: 2px solid #f1e4d8; }
+.po-item:last-child { border: 0; }
+.po-item > div { flex: 1; min-width: 0; }
+.po-item b { font-size: 15px; }
+.po-item small { display: block; font-size: 12px; font-weight: 600; opacity: 0.8; line-height: 1.3; }
+.po-item .po-btn { padding: 8px 12px; font-size: 14px; min-width: 88px; display: flex; gap: 5px; justify-content: center; align-items: center; }
+.po-item .po-bar { display: block; margin: 6px 0 4px; }
+.po-tabs { display: flex; gap: 6px; flex: none; padding: 10px 14px 4px; overflow-x: auto; scrollbar-width: none; }
+.po-tabs::-webkit-scrollbar { display: none; }
+.po-tabs button { flex: none; padding: 8px 13px; border-radius: 13px; border: 2px solid #e6d5c6; background: #fff; font-size: 13.5px; }
+.po-tabs .on { border-color: var(--edge); background: #ffd9ca; }
+.po-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.po-grid button { display: grid; justify-items: center; gap: 3px; padding: 11px 4px 9px; border-radius: 18px; border: 2.5px solid #ecdccd; background: #fff; transition: transform 0.1s; }
+.po-grid button:active { transform: scale(0.96); }
+.po-grid.plugs { grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.po-grid.plugs div { display: grid; justify-items: center; padding: 6px 2px; border-radius: 16px; border: 2px dashed #e0cfc0; }
+.po-grid.plugs .has { border: 2px solid var(--edge); background: #fff; }
+.po-grid.plugs b { font-size: 12.5px; }
+.po-grid.plugs small { font-size: 11.5px; min-height: 0; opacity: 0.8; }
+.po-grid .on { border-color: var(--edge); background: #ffe6da; }
+.po-grid button:disabled { opacity: 0.6; }
+.po-grid b { font-size: 13.5px; }
+.po-grid small { display: flex; align-items: center; gap: 3px; font-size: 13px; min-height: 20px; }
+.po-gifts { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.po-gifts div { display: grid; justify-items: center; gap: 2px; padding: 7px 0; border-radius: 13px; border: 2px solid #ecdccd; background: #fff; }
+.po-tabs button { position: relative; }
+.po-gifts.three { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+.po-gifts button { padding: 6px 0; border-radius: 13px; border: 2px solid #ecdccd; background: #fff; }
+.po-gifts button b { display: flex; justify-content: center; align-items: center; gap: 3px; }
+.po-gifts .now { border-color: var(--edge); background: #ffe9b8; }
+.po-gifts .past { background: #dff1ea; color: #3f8f7c; }
+.po-gifts small { font-size: 10.5px; }
+.po-gifts b { font-size: 14px; }
+.po-me { display: flex; align-items: center; gap: 13px; padding: 12px 20px 6px; }
+.po-me > div:last-child { flex: 1; }
+.po-me .lv { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #ffd774; border: 3px solid var(--edge); font-size: 21px; font-weight: 800; }
+.po-me b { font-size: 16px; }
+.po-me .po-bar { display: block; margin: 4px 0; }
+.po-me small { font-size: 12px; font-weight: 600; }
+.po-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px 16px; text-align: center; }
+.po-stats div { padding: 6px 2px; border-radius: 12px; background: #f8ebdf; }
+.po-stats b { display: block; font-size: 16px; }
+.po-stats small { font-size: 11px; font-weight: 600; }
+.po-board { min-height: 120px; }
+.po-board .line { display: flex; align-items: center; gap: 10px; padding: 7px 12px; margin-bottom: 4px; border-radius: 12px; background: #fff; font-size: 14.5px; }
+.po-board .line span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-board .line i { display: grid; place-items: center; min-width: 27px; height: 27px; border-radius: 50%; background: #f1e4d8; font-style: normal; font-size: 13px; }
+.po-board .me { background: #ffe6da; border: 2px solid var(--edge); }
+.po-board .top1 i { background: #ffcf5a; }
+.po-board .top2 i { background: #cfd8e2; }
+.po-board .top3 i { background: #eab08a; }
+.po-pips { display: inline-flex; gap: 3px; margin-left: 8px; }
+.po-pips i { width: 9px; height: 9px; border-radius: 50%; border: 1.500px solid var(--edge); }
+.po-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 6px; flex-wrap: wrap; font-size: 15px; }
+.po-pick { display: flex; gap: 6px; flex-wrap: wrap; }
+.po-pick button { border: 2px solid #dcc8b8; border-radius: 12px; background: #fff; padding: 7px 12px; font-size: 13px; }
+.po-pick button.on { border-color: var(--edge); background: #ffd9ca; }
+.po-pick .swatch { width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+.po-pick .swatch.on { outline: 3px solid var(--rose); outline-offset: 1px; }
+
+.po-done { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); text-align: center; animation: po-in 0.3s ease-out; width: max-content; max-width: 94%; }
+.po-done h2 { font-size: 24px; margin: 0 0 4px; font-weight: 800; }
+.po-done .stars { display: flex; justify-content: center; align-items: flex-end; }
+.po-done .stars svg:nth-child(2) { margin: 0 -4px 10px; }
+.po-done .won { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 20px; }
+.po-next { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: flex; gap: 10px; width: max-content; max-width: 96%; }
+
+.po-cover { position: absolute; inset: 0; z-index: 10; overflow: hidden; display: grid; place-items: center; background: #f6c7a4; transition: opacity 0.45s; }
+.po-cover.out { opacity: 0; pointer-events: none; }
+.po-cover > svg.blobs { position: absolute; inset: 0; width: 100%; height: 100%; }
+.po-card { position: relative; width: min(430px, 88vw); }
+.po-card h1 { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: baseline; justify-content: space-between; font-size: 34px; font-weight: 800; margin: 0; padding-bottom: 10px; border-bottom: 2px solid rgba(74, 44, 36, 0.3); }
+.po-card h1 small { font-size: 13px; letter-spacing: 0.06em; }
+.po-load { display: flex; justify-content: space-between; margin: 14px 0 8px; font-size: 15px; }
+.po-load + .po-bar { height: 12px; background: #fbe3d3; }
+.po-load + .po-bar i { background: #cf6a50; }
+.po-note { font-size: 12.5px; font-weight: 600; margin-top: 10px; }
+.po-start { position: relative; width: min(620px, 94vw); max-height: 96%; overflow-y: auto; scrollbar-width: none; background: var(--cream); border: 3px solid var(--edge); border-radius: 26px; padding: 16px 18px; text-align: center; }
+.po-start h2 { font-size: 21px; margin: 0 0 8px; font-weight: 800; }
+.po-start h3 { font-size: 14px; margin: 12px 0 7px; }
+.po-clients { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.po-clients button { border: 2.500px solid transparent; border-radius: 18px; background: #f8ebdf; padding: 3px; display: grid; place-items: center; }
+.po-clients button.on { border-color: var(--edge); background: #ffd2c0; }
+.po-start .po-pick { justify-content: center; }
+.po-start .po-btn { margin-top: 14px; }
+
+/* Short screens: phones on their side. */
+@media (max-height: 460px) {
+  .po-left { display: grid; grid-template-columns: auto auto; gap: 8px; transform: none; top: calc(var(--under) + 43px); }
+  .po-left .po-tag { display: none; }
+  .po-round { width: 42px; height: 42px; }
+  .po-corner { gap: 5px; }
+  .po-top { width: 250px; }
+  .po-card2 { padding: 3px 12px 4px; }
+  .po-stages { margin-top: 3px; }
+  .po-rail { top: 56px; bottom: 58px; width: 96px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; align-content: center; }
+  .po-tool { width: 45px; height: 41px; border-radius: 13px; }
+  .po-tool .po-pic { width: 39px; height: 39px; }
+  .po-tool .cost { bottom: -4px; font-size: 10px; line-height: 12px; }
+  .po-foot { bottom: 8px; padding: 3px 12px 4px; }
+  .po-foot b { display: inline; font-size: 13px; }
+  .po-foot small { font-size: 12px; margin: 0; }
+  .po-dew { left: 112px; bottom: 62px; max-width: 250px; }
+  .po-dew.guide { bottom: 4px; }
+  .po-dew .bubble { font-size: 12.5px; padding: 6px 10px; margin-bottom: 8px; }
+  .po-dew svg { width: 48px; height: 48px; }
+  /* Too low to go under the logos: beside them. */
+  .po-shade, .po-cover { padding: 10px 10px 10px var(--beside); }
+  .po-start { padding: 10px 14px; width: min(620px, 100%); }
+  .po-card { width: min(430px, 100%); }
+  .po-start h2 { font-size: 17px; margin-bottom: 5px; }
+  .po-start h3 { margin: 6px 0 4px; font-size: 12.5px; }
+  .po-start .po-btn { margin-top: 8px; padding: 7px 20px; }
+  .po-clients { grid-template-columns: repeat(12, 1fr); gap: 3px; }
+  .po-clients svg { width: 100%; height: auto; }
+  .po-clients button { padding: 0; border-radius: 12px; }
+  .po-pick .swatch { width: 32px; height: 32px; }
+  .po-panel header { padding: 7px 12px 6px 18px; font-size: 17px; }
+  .po-panel { width: min(620px, 100%); }
+  .po-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .po-grid button { padding: 7px 2px 5px; }
+  .po-grid.plugs { grid-template-columns: repeat(6, 1fr); }
+  .po-wish { margin-top: 2px; padding-top: 2px; font-size: 11.5px; }
+  .po-boss { margin-top: 3px; }
+  .po-boss span { height: 25px; }
+  .po-boss .po-pic { width: 20px; height: 20px; }
+  .po-found { margin-top: 2px; font-size: 12px; padding: 0 11px 0 4px; }
+  .po-found svg { width: 26px; height: 26px; }
+  .po-grid b { font-size: 11.5px; }
+  .po-grid svg { width: 42px; height: 42px; }
+  .po-grid small svg { width: 16px; height: 16px; }
+  .po-tabs { padding-top: 7px; }
+  .po-meta { display: flex; align-items: center; }
+  .po-meta > div { flex: 1; }
+  .po-me { padding: 5px 4px 3px 16px; }
+  .po-me small { font-size: 11px; }
+  .po-stats { gap: 4px; }
+  .po-stats small { font-size: 10px; }
+  .po-board { padding-top: 4px; }
+  .po-board .line { padding: 4px 12px; margin-bottom: 3px; }
+  .po-me .lv { width: 42px; height: 42px; font-size: 17px; }
+  .po-stats div { padding: 3px 2px; }
+  .po-board { min-height: 74px; }
+  .po-done { top: 8px; }
+  .po-done h2 { font-size: 18px; margin: 0; }
+  .po-done .stars svg { width: 40px; height: 40px; }
+  .po-next { bottom: 10px; }
+  .po-next .po-btn { padding: 9px 16px; font-size: 14.5px; }
+  .po-count { font-size: 84px; top: 30%; }
+  .po-over { padding: 10px 18px; }
+  .po-over .score { font-size: 46px; }
+  .po-over p { margin-bottom: 8px; }
+  .po-over .link { margin-top: 4px; }
+  .po-clock b { font-size: 24px; min-width: 34px; }
+}
+/* The browser's bars take even more: all five rows of tools still fit. */
+@media (max-height: 340px) {
+  .po-tool { height: 37px; }
+  .po-tool .po-pic { width: 35px; height: 35px; }
+}
+/* Phones held upright: everything the thumb needs is at the bottom, and the face has the rest. */
+@media (orientation: portrait) and (max-width: 700px) {
+  /* Second row: coins above the level, and the client's card beside them. */
+  .po-coins:not(.wide) { flex-direction: column; align-items: stretch; gap: 5px; width: 98px; }
+  .po-coins:not(.wide) .po-level { width: auto; }
+  .po-coins:not(.wide) .po-chip { padding-right: 6px; font-size: 15px; }
+  .po-top { top: var(--under); left: 118px; right: 10px; width: auto; transform: none; }
+  .po-corner { gap: 6px; }
+  .po-rail { left: 6px; right: 6px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; flex-direction: row; justify-content: center; gap: 0; overflow: visible; padding: 3px; border-radius: 22px; background: var(--cream); border: 2px solid var(--edge); }
+  .po-tool { flex: 1 1 0; min-width: 0; max-width: 64px; width: auto; height: 52px; margin: 0; border-radius: 16px; }
+  .po-tool.on { transform: none; background: #ffd9ca; }
+  .po-tool .po-pic { width: 46px; height: 46px; }
+  /* Only the next tool to buy: the others wait in the shop. */
+  .po-tool.off ~ .po-tool.off { display: none; }
+  .po-left { left: 10px; top: auto; bottom: calc(78px + env(safe-area-inset-bottom)); flex-direction: row; gap: 7px; transform: none; }
+  .po-left .po-tag { font-size: 11px; margin-top: 3px; }
+  .po-zoom { right: 10px; bottom: calc(92px + env(safe-area-inset-bottom)); gap: 6px; }
+  .po-turn { display: none; }
+  .po-foot { bottom: calc(150px + env(safe-area-inset-bottom)); max-width: 94%; width: max-content; }
+  .po-foot small { margin: 0; }
+  .po-dew { left: 8px; bottom: calc(205px + env(safe-area-inset-bottom)); max-width: 88vw; }
+  .po-dew.guide { bottom: calc(142px + env(safe-area-inset-bottom)); }
+  .po-clients { grid-template-columns: repeat(4, 1fr); }
+  .po-done { top: 116px; }
+  .po-next { bottom: calc(158px + env(safe-area-inset-bottom)); }
+  .po-shade { align-items: end; padding: var(--under) 0 0; }
+  .po-shade:has(.po-over) { align-items: center; padding: 10px; }
+  .po-panel { border-radius: 24px 24px 0 0; border-width: 3px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+}
+@media (max-width: 370px) {
+  .po-round { width: 40px; height: 40px; }
+  .po-left { gap: 5px !important; }
+}

@@ -16,6 +16,21 @@ const LOCAL_BLOXITY_ENV = {
   staticUrl: PROD_ENV.staticUrl,
 }
 
+/** The page names the 3D code itself, so it's fetched together with the menus and not after they have run. */
+function preload3d() {
+  return {
+    name: 'preload-3d',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_, { bundle }) {
+        const file = Object.keys(bundle ?? {}).find((f) => /PoreScene-.*\.js$/.test(f))
+        return file ? [{ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${file}` }, injectTo: 'head' }] : []
+      },
+    },
+  }
+}
+
 /**
  * `vite dev` only (`apply: 'serve'`, never in a build): tells the Boxity SDK - and
  * src/bloxity/env.js - which environment to use, by injecting `window.BLOXITY_ENV`
@@ -48,7 +63,7 @@ function bloxityDevEnv() {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [bloxityDevEnv(), react(), tailwindcss()],
+  plugins: [bloxityDevEnv(), preload3d(), react(), tailwindcss()],
   resolve: {
     alias: {
       // Game rules and world layout, shared with the server.

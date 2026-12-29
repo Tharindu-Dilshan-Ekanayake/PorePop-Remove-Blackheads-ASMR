@@ -1,0 +1,18 @@
+/* The plain start every browser shares, and nothing else of Tailwind: the older game's styles
+   (index.css) are ten times this and were never used here. */
+@import 'tailwindcss/preflight' layer(base);
+
+:root {
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  background: #f6c7a4;
+}

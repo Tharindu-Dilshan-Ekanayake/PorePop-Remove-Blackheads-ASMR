@@ -67,13 +67,13 @@ export function chunk(list, size = MAX_SCORES_PER_REPORT) {
  * Sends `scores` to Boxity in calls of at most 200. Every score Boxity took goes into
  * `lastSent`; a failed call leaves its scores out, so they are tried again next time.
  */
-export async function sendScores(scores, lastSent, { token, settings = bloxity, fetchImpl = fetch } = {}) {
+export async function sendScores(scores, lastSent, { token, settings = bloxity, fetchImpl = fetch, boards = BLOXITY_LEADERBOARDS } = {}) {
   const url = apiUrl(`/v1/leaderboards/hosted/${encodeURIComponent(settings.gameId)}/report`, settings)
   for (const batch of chunk(scores)) {
     try {
       const { status, body } = await postJson(
         url,
-        { boards: BLOXITY_LEADERBOARDS, scores: batch },
+        { boards, scores: batch },
         { headers: { Authorization: `Bearer ${token}` }, fetchImpl },
       )
       if (status < 200 || status >= 300) {

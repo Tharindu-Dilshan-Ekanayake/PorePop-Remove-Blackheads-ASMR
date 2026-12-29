@@ -1,4 +1,4 @@
-# The +1 Centipede Legs game server, as Bloxity Legion runs it. Build from the repo root,
+# The PorePop server (leaderboards), as Bloxity Legion runs it. Build from the repo root,
 # since the server imports the rules shared with the client:
 #   docker build -f server/Dockerfile .
 FROM node:24-alpine
@@ -6,7 +6,7 @@ FROM node:24-alpine
 ENV NODE_ENV=production
 # Only used if MONGODB_URI is missing (Legion always sets it): a scratch SQLite file
 # somewhere the non-root user may write.
-ENV DB_PATH=/tmp/game.db
+ENV SPA_DB_PATH=/tmp/spa.db DB_PATH=/tmp/game.db
 
 WORKDIR /app
 # Game rules and world layout, shared with the client (plain ESM, no dependencies).
@@ -18,6 +18,6 @@ COPY server/src ./server/src
 WORKDIR /app/server
 # Legion requires a non-root user; the official Node image ships one called node.
 USER node
-# Legion injects PORT (2567); HTTP and the game's WebSocket share it.
+# Legion injects PORT (2567); HTTP and WebSocket share it.
 EXPOSE 2567
 CMD ["node", "src/server.js"]
