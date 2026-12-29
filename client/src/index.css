@@ -1,0 +1,544 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light;
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  /*
+   * HUD unit: one pixel of the 1920x1080 reference layout, scaled to fit the viewport
+   * and floored so touch targets stay usable on phones.
+   */
+  --px-screen: clamp(0.3px, min(100vw / 1920, 100vh / 1080), 1.4px);
+  --px: var(--px-screen);
+  /* The toy bricks' studs, laid over a colour (.pp-studs, .pp-chunky). */
+  --studs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M13 27V13h14' fill='none' stroke='%23fff' stroke-opacity='.2' stroke-width='4'/%3E%3Cpath d='M13 29h16V13' fill='none' stroke='%23000' stroke-opacity='.1' stroke-width='3'/%3E%3C/svg%3E");
+}
+
+/*
+ * Where the HUD's blocks sit. Landscape (the 1920x1080 reference) by default; a phone
+ * held upright gets a stacked layout scaled to its width, and a short landscape phone a
+ * slightly larger unit, since its width is free. Positions live here, not inline, so the
+ * media queries can move them.
+ */
+/*
+ * Popups stay clear of Boxity's banners: room at both sides and along the bottom, as big as
+ * the banner there, or that share of a small screen. The popup's own unit shrinks to fit what's
+ * left (--fit: the popup's design width, with its corner button).
+ */
+.pp-panel-room {
+  --ad-side: 8px;
+  --ad-bottom: min(100px, 12dvh);
+  padding: 0 var(--ad-side) var(--ad-bottom);
+}
+@media (orientation: landscape) {
+  .pp-panel-room {
+    --ad-side: min(310px, 27vw);
+    --ad-bottom: min(100px, 23dvh);
+  }
+}
+.pp-panel-fit {
+  --px: min(var(--px-screen), (100vw - 2 * var(--ad-side)) / var(--fit));
+}
+.hud-left {
+  left: calc(var(--px) * 14);
+  top: calc(var(--px) * 160);
+}
+.hud-left-climb {
+  top: calc(var(--px) * 66);
+}
+.hud-offers {
+  --offers-top: calc(var(--px) * 296);
+  /* The jump button and the space round it (.touch-jump). */
+  --offers-foot: 92px;
+  right: calc(var(--px) * 40);
+  top: var(--offers-top);
+}
+/* Down to the jump button and no further: what doesn't fit goes to the left of the rest. */
+.hud-offers-touch {
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
+  max-height: calc(100% - var(--offers-top) - var(--offers-foot));
+}
+.hud-top {
+  top: calc(var(--px) * 8);
+}
+.hud-bottom {
+  left: 0;
+  right: 0;
+  bottom: calc(var(--px) * 6);
+}
+.hud-boost {
+  left: 0;
+  right: 0;
+  justify-content: center;
+  bottom: calc(var(--px) * 294);
+}
+.daily-grid {
+  grid-template-columns: repeat(7, 1fr);
+}
+.gift-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.shop-grid {
+  grid-template-columns: repeat(2, 1fr);
+}
+.hat-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* The stick's resting spot and the jump button (TouchControls.jsx). */
+.touch-joy-rest {
+  left: 56px;
+  top: calc(100% - 129px);
+  transform-origin: 50% 100%;
+}
+.touch-jump {
+  right: 14px;
+  bottom: 14px;
+}
+/* The emotes: in the corner, or beside the jump button when that is there; and all of them over it. */
+.hud-emote {
+  right: 14px;
+  bottom: 16px;
+}
+.hud-emote-touch {
+  right: 96px;
+}
+.hud-emotes {
+  right: 14px;
+  bottom: max(96px, var(--px) * 212);
+}
+
+@media (orientation: portrait) {
+  :root {
+    /* Upright: sized to the width, as if the screen were 1000 reference px wide. */
+    --px: clamp(0.3px, min(100vw / 1000, 100vh / 1900), 1.4px);
+  }
+  /* The strip above belongs to what hangs from the top: a hint and a card under it. */
+  .hud-left,
+  .hud-left-guided {
+    top: calc(var(--px) * 330);
+  }
+  /* No cards up the climb: higher, off the stage's title. */
+  .hud-left-climb:not(.hud-left-guided) {
+    top: calc(var(--px) * 200);
+  }
+  .hud-offers {
+    --offers-top: calc(var(--px) * 330);
+    --offers-foot: calc(92px + var(--px) * 340);
+    right: calc(var(--px) * 24);
+  }
+  .hud-offers-card {
+    visibility: hidden;
+  }
+  /* In the offers' place, clear of your Wins on the left. */
+  .hud-card {
+    margin-left: calc(var(--px) * 460);
+  }
+  .daily-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .daily-last {
+    grid-column: span 2;
+  }
+  .shop-grid {
+    grid-template-columns: 1fr;
+  }
+  .hat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Above the level bar, which runs the whole width along the bottom. */
+  .touch-joy-rest {
+    top: calc(100% - 129px - var(--px) * 340);
+  }
+  .touch-jump {
+    bottom: calc(14px + var(--px) * 340);
+  }
+  .hud-emote {
+    bottom: calc(16px + var(--px) * 340);
+  }
+  .hud-emotes {
+    bottom: calc(96px + var(--px) * 340);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --px: clamp(0.3px, min(100vw / 1920, 100vh / 975), 1.4px);
+  }
+  .hud-left {
+    top: calc(var(--px) * 70);
+  }
+  /* Under the cog, whatever hangs on the first offer's corner included. */
+  .hud-offers {
+    --offers-top: calc(38px + var(--px) * 20);
+    top: var(--offers-top);
+  }
+  /* Midway between the menu and the level bar, and smaller until a finger is on it. */
+  .touch-joy-rest {
+    left: calc(25vw - var(--px) * 100 - 56px);
+    transform: scale(0.68);
+  }
+}
+/* A phone's browser bars leave this little: the Starter Pack is in the shop as well. */
+@media (max-height: 270px) {
+  .touch-joy-rest {
+    transform: scale(0.5);
+  }
+}
+@media (orientation: portrait) and (max-height: 560px) {
+  .touch-joy-rest {
+    transform: scale(0.68);
+  }
+}
+@media (orientation: landscape) and (max-height: 270px) {
+  .hud-offers-touch .hud-starter {
+    display: none;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  background: #a6d6fb;
+}
+
+/* The R3F canvas fills its container; the HUD is absolutely positioned over it. */
+canvas {
+  display: block;
+  touch-action: none;
+}
+
+.pp-font {
+  font-family: 'Fredoka One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  letter-spacing: 0.01em;
+}
+
+/* Outlined text, see StrokeText.jsx. */
+.pp-text {
+  position: relative;
+  display: inline-block;
+  font-family: 'Fredoka One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  white-space: nowrap;
+}
+.pp-text-stroke {
+  position: absolute;
+  inset: 0;
+  color: #000;
+  -webkit-text-stroke-color: #000;
+  -webkit-text-stroke-width: 6px;
+  text-shadow: 0 0.06em 0 #000;
+  pointer-events: none;
+  user-select: none;
+}
+.pp-text-fill {
+  position: relative;
+}
+
+/* Single-element outline for small labels where a gradient isn't needed. */
+.pp-stroke {
+  font-family: 'Fredoka One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  color: #fff;
+  -webkit-text-stroke: 0.18em #000;
+  paint-order: stroke fill;
+}
+
+/* Studs over whatever colour or gradient comes after them. Important: an inline
+   `background` shorthand would otherwise put the size back to auto. */
+.pp-studs,
+.pp-chunky {
+  background-size:
+    calc(var(--px) * 40) calc(var(--px) * 40),
+    100% 100% !important;
+}
+
+/*
+ * Every animation below moves only `transform` and `opacity`, which the compositor does on
+ * its own: nothing here repaints or lays out the page while the game runs.
+ *
+ * The HUD is drawn with GPU shaders too, built the first time a kind of shape shows up, and
+ * the game stands still meanwhile. Gradients on boxes, conic gradients and masks took
+ * 200-500 ms each, often once more for every new size or clip. So bricks are flat colours
+ * (hud/style.js), light is flat shapes (hud/Rays.jsx), and cards slide in, never scale.
+ */
+
+/* Pressed feel for every HUD button. */
+.pp-btn {
+  cursor: pointer;
+  transition: transform 0.08s ease-out;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pp-btn:active:not(:disabled) {
+  transform: scale(0.93);
+}
+.pp-btn:disabled {
+  cursor: default;
+}
+
+/* The studded brick button: a dark lip under the face, which it presses down into. */
+.pp-chunky {
+  --lip: calc(var(--px) * 5);
+  box-shadow:
+    0 var(--lip) 0 #111,
+    inset 0 calc(var(--px) * 4) 0 rgba(255, 255, 255, 0.35),
+    inset 0 calc(var(--px) * -5) 0 rgba(0, 0, 0, 0.12);
+}
+@media (hover: hover) {
+  .pp-btn:hover:not(:disabled) {
+    transform: scale(1.03);
+  }
+}
+.pp-chunky:active:not(:disabled) {
+  transform: translateY(var(--lip)) scale(0.97);
+}
+
+@keyframes pp-panel-in {
+  from {
+    transform: translateY(calc(var(--px) * 90));
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(calc(var(--px) * -10));
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+.pp-panel-in {
+  animation: pp-panel-in 0.22s ease-out;
+}
+
+@keyframes pp-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14%);
+  }
+}
+.pp-bounce {
+  animation: pp-bounce 0.8s ease-in-out infinite;
+}
+
+/* Cards and plates dropping in from the top. */
+@keyframes pp-drop {
+  from {
+    transform: translateY(calc(var(--px) * -60));
+    opacity: 0;
+  }
+  65% {
+    transform: translateY(calc(var(--px) * 6));
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+.pp-drop {
+  animation: pp-drop 0.28s ease-out;
+}
+
+/* The level-up banner: in, a few seconds, out. */
+@keyframes pp-banner {
+  0% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+  6% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  85% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+.pp-banner {
+  animation: pp-banner 3.6s ease-out forwards;
+}
+
+/* SLIPPED!: slams in, shakes, fades. */
+@keyframes pp-notice {
+  0% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  9% {
+    transform: scale(0.94) rotate(-2deg);
+    opacity: 1;
+  }
+  14% {
+    transform: scale(1.03) rotate(1.5deg);
+  }
+  20% {
+    transform: none;
+  }
+  78% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-12%) scale(0.96);
+    opacity: 0;
+  }
+}
+.pp-notice {
+  animation: pp-notice 2.4s ease-out forwards;
+}
+
+@keyframes pp-pop-in {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pp-pop-in {
+  animation: pp-pop-in 0.35s ease-out both;
+}
+
+/* Back in the lobby with a win: in with a bounce, and gone after its moment. */
+@keyframes pp-result {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  12% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  20% {
+    transform: scale(1);
+  }
+  82% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-14%) scale(1);
+    opacity: 0;
+  }
+}
+.pp-result-in {
+  animation: pp-result 2.6s ease-out forwards;
+}
+
+@keyframes pp-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.75;
+  }
+}
+.pp-breathe {
+  animation: pp-breathe 1.5s ease-in-out infinite;
+}
+
+/* A short message across the top: pops in, stays about three seconds, fades. */
+@keyframes pp-hint {
+  0% {
+    transform: translateY(calc(var(--px) * -14)) scale(0.85);
+    opacity: 0;
+  }
+  8% {
+    transform: translateY(0) scale(1.06);
+    opacity: 1;
+  }
+  14% {
+    transform: scale(1);
+  }
+  85% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(calc(var(--px) * -10)) scale(0.96);
+    opacity: 0;
+  }
+}
+.pp-hint {
+  animation: pp-hint 3.4s ease-out forwards;
+}
+
+/* A burst of light turning behind something. */
+@keyframes pp-rays {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.pp-rays {
+  animation: pp-rays 18s linear infinite;
+}
+
+@keyframes pp-confetti {
+  from {
+    transform: translateY(0) rotate(0deg);
+  }
+  to {
+    transform: translateY(112vh) rotate(720deg);
+  }
+}
+.pp-confetti {
+  animation: pp-confetti 2.6s linear infinite both;
+}
+
+/* A number that just changed. */
+@keyframes pp-bump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pp-bump {
+  display: inline-block;
+  transform-origin: left center;
+  animation: pp-bump 0.35s ease-out;
+}
+
+/* The centipede on the loading screen (LoadingCentipede.jsx). */
+.pp-crawl-ball {
+  animation: pp-crawl-ball 0.32s ease-in-out infinite alternate;
+}
+.pp-crawl-leg {
+  transform-origin: 50% 10%;
+  animation: pp-crawl-leg 0.32s ease-in-out infinite alternate;
+}
+@keyframes pp-crawl-ball {
+  to {
+    transform: translateY(-0.45em);
+  }
+}
+@keyframes pp-crawl-leg {
+  from {
+    transform: rotate(-32deg);
+  }
+  to {
+    transform: rotate(32deg);
+  }
+}
