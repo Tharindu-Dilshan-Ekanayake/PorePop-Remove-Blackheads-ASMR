@@ -313,6 +313,9 @@ export function buildBand(bvh) {
     const r = h ? 4 - h.t : 0.9
     R.push(r + 0.045 * smooth(0.35, 1.3, Math.abs(a > Math.PI ? a - Math.PI * 2 : a)))
   }
+  // Behind an ear, not over it: what sticks out for less than a hand's breadth isn't the head.
+  const by = (list, best) => list.map((_, i) => [-3, -2, -1, 0, 1, 2, 3].reduce((m, k) => best(m, list[(i + k + N) % N]), list[i]))
+  R.splice(0, N, ...by(by(R, Math.min), Math.max))
   for (let t = 0; t < 2; t++) R.splice(0, N, ...R.map((r, i) => (R[(i + 1) % N] + R[(i + N - 1) % N] + r * 2) / 4))
   const up = BAND_UP
   for (let i = 0; i <= N; i++) {

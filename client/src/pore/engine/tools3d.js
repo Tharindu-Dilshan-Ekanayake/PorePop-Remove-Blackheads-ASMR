@@ -116,6 +116,34 @@ const MAKE = {
     return [part(g, STEEL), part(lathe([[0.017, 0.235], [0.014, 0.33], [0.014, 0.4], [0.02, 0.45]]), STEEL), ...handle(0.62, MINT)]
   },
   clay: (color) => brush(color),
+  // A flat wooden stick, its end in honey-coloured wax.
+  wax: () => {
+    const stick = (w, h, d, y, bend = 0) => {
+      const g = new BoxGeometry(2, 2, 2, 10, 24, 2)
+      const p = g.getAttribute('position')
+      for (let i = 0; i < p.count; i++) {
+        const t = p.getY(i)
+        const round = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, Math.abs(t) - 1 + w / h) / (w / h), 2)))
+        p.setXYZ(i, p.getX(i) * w * Math.max(round, 0.02), y + t * h, p.getZ(i) * d * (1 - 0.35 * p.getX(i) ** 2) + bend * Math.max(0, -t) ** 3)
+      }
+      g.computeVertexNormals()
+      return g
+    }
+    const drop = new SphereGeometry(1, 22, 16)
+    const p = drop.getAttribute('position')
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i)
+      p.setXYZ(i, p.getX(i) * (0.082 - y * 0.012 + Math.sin(y * 5) * 0.006), 0.09 + y * 0.125, p.getZ(i) * (0.044 - y * 0.012) - 0.006)
+    }
+    drop.computeVertexNormals()
+    return [
+      part(stick(0.044, 0.52, 0.011, 0.54), ['#dcb685', 0.04]),
+      // The grain of the wood, burnt in lightly.
+      ...[-0.026, -0.008, 0.013, 0.029].map((x, i) => part(new BoxGeometry(0.0035, 0.6 - i * 0.08, 0.002), ['#c59c69', 0], at(x, 0.56 + i * 0.02, 0.0112 - Math.abs(x) * 0.05))),
+      part(lathe([[0.047, 0.9], [0.05, 0.91], [0.05, 0.94], [0.047, 0.95]], 24).scale(1, 1, 0.3), GOLD),
+      part(drop, ['#c97f1c', 0.2]),
+    ]
+  },
   gel: () => brush('#8fe0cb'),
   cream: () => brush('#fbf3e0'),
 }
@@ -146,7 +174,7 @@ function brush(dip) {
 }
 
 /** The pot a brush's stuff comes in, open. Only in the pictures of the menus. */
-const JAR = { gel: ['#8fe0cb', MINT], cream: ['#fdf6e6', ['#f3b9a4', 0.22]], clay: [null, ['#f4f3f1', 0.22]] }
+const JAR = { gel: ['#8fe0cb', MINT], cream: ['#fdf6e6', ['#f3b9a4', 0.22]], clay: [null, ['#f4f3f1', 0.22]], wax: ['#c97f1c', ['#b9c4d3', 0.8]] }
 export function buildJar(id, color) {
   const [fill, wall] = JAR[id]
   const stuff = [fill ?? color, 0.24]

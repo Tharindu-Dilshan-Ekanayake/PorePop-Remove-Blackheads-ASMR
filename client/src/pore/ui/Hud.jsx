@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 
 import { waiting } from '../daily'
 import { live } from '../live'
-import { bookReady, BOSS, GUIDE, levelOf, PLUGS, rankOf, RUSH, rushCoins, SPECIALS, TOOL, TOOLS, WISHES, wishPay } from '../rules'
-import { finishEarly, useSpa } from '../store'
+import { bookReady, BOSS, GUIDE, levelOf, nextPlace, PLACES, PLUGS, rankOf, RUSH, rushCoins, SPECIALS, TOOL, TOOLS, WISHES, wishPay } from '../rules'
+import { useSpa } from '../store'
 import { GAINS, gains } from './gains'
 import { Dew, Icon, PlugIcon, Star, ToolIcon } from './icons'
 
@@ -51,14 +51,21 @@ function Ring() {
   const show = guide < 0 ? null : GUIDE[guide].show
   useEffect(() => {
     let was = false
+    let low = 0
     live.afterFrame = (spa) => {
       const node = ref.current
       if (!node || !spa) return
       const p = spa.ringAt()
+      // The finger belongs below the ring when the tool reaches up from it.
+      const down = spa.lift()
+      if (down !== low) node.lastChild.style.transform = `translateY(${(low = down)}px)`
       node.style.opacity = p ? 1 : 0
       if (p) node.style.transform = `translate(${p.x}px, ${p.y}px)`
       const busy = spa.mode !== 'idle'
-      if (busy !== was) node.classList.toggle('busy', (was = busy))
+      if (busy === was) return
+      node.classList.toggle('busy', (was = busy))
+      // A finger at work: the buttons step aside, and there's only the face.
+      node.parentElement.classList.toggle('working', busy && spa.touch)
     }
     return () => {
       live.afterFrame = null
@@ -67,11 +74,13 @@ function Ring() {
   return (
     <div className="po-ring" ref={ref}>
       <i />
-      {show && show !== 'find' && (
-        <svg key={guide} className={`finger ${show}`} viewBox="0 0 48 64" aria-hidden="true">
-          <path d="M17 6a6 6 0 0 1 12 0v22l12 3c4 1 6 4 5 8l-3 14c-1 5-4 8-9 8H22c-4 0-7-2-9-5L3 42c-2-3-1-6 1-7 3-2 6-1 8 1l5 5Z" fill="#fff8ec" stroke="#56352b" strokeWidth="3" strokeLinejoin="round" />
-        </svg>
-      )}
+      <div>
+        {show && show !== 'find' && (
+          <svg key={guide} className={`finger ${show}`} viewBox="0 0 48 64" aria-hidden="true">
+            <path d="M17 6a6 6 0 0 1 12 0v22l12 3c4 1 6 4 5 8l-3 14c-1 5-4 8-9 8H22c-4 0-7-2-9-5L3 42c-2-3-1-6 1-7 3-2 6-1 8 1l5 5Z" fill="#fff8ec" stroke="#56352b" strokeWidth="3" strokeLinejoin="round" />
+          </svg>
+        )}
+      </div>
     </div>
   )
 }
@@ -145,6 +154,7 @@ function Progress() {
           <b>
             {client.name}
             {client.special && <em>{SPECIALS[client.special].name}</em>}
+            {client.place !== 'face' && <em>{PLACES[client.place].name}</em>}
           </b>
           <span>
             {done}/{counts.total}
@@ -207,12 +217,13 @@ function Says() {
   const guide = useSpa((s) => s.guide)
   const say = useSpa((s) => s.say)
   const quiet = useSpa((s) => Boolean(s.result || s.rush))
+  const above = useSpa((s) => s.touch && s.above)
   useEffect(() => {
     if (!say) return undefined
     const t = setTimeout(() => useSpa.setState({ say: null }), say.ms)
     return () => clearTimeout(t)
   }, [say])
-  const text = quiet ? null : (say?.text ?? (guide >= 0 ? GUIDE[guide].text : null))
+  const text = quiet ? null : (say?.text ?? (guide >= 0 ? ((above && GUIDE[guide].touch) || GUIDE[guide].text) : null))
   if (!text) return null
   return (
     <div className={`po-dew${guide >= 0 ? ' guide' : ''}`} key={text}>
@@ -237,19 +248,20 @@ function Result() {
   const plug = found && PLUGS.find((p) => p.id === found)
   const next = useSpa((s) => s.next)
   if (!result) return null
+  const soon = nextPlace(client.n)
   return (
     <>
       {tray ? (
         <div className="po-done">
-          <h2 className="po-out">{counts.total} plugs from one face!</h2>
+          <h2 className="po-out">{counts.total} plugs from one {PLACES[client.place].what}!</h2>
         </div>
       ) : (
         <div className="po-done">
-          <h2 className="po-out">{result.stars === 3 ? `${client.name} is glowing!` : 'All popped!'}</h2>
+          <h2 className="po-out">{client.name} is glowing!</h2>
           <div className="stars">
             <Star on size={56} />
-            <Star on={result.stars > 1} size={72} />
-            <Star on={result.stars > 2} size={56} />
+            <Star on size={72} />
+            <Star on size={56} />
           </div>
           <div className="won po-out">
             <Icon name="coin" size={26} /> +{result.bonus}
@@ -264,11 +276,16 @@ function Result() {
               <PlugIcon plug={plug} known size={34} /> {plug.name}: new in your book
             </button>
           )}
+          {soon && (
+            <p className="po-soon">
+              <Icon name={soon.id} size={20} /> New place: {soon.name}, {soon.left === 1 ? 'your next client!' : `in ${soon.left} clients`}
+            </p>
+          )}
         </div>
       )}
       <div className="po-next">
         <button className="po-btn soft" onClick={() => useSpa.setState({ tray: !tray })}>
-          {tray ? 'The face' : 'See the haul'}
+          {tray ? `The ${PLACES[client.place].name.toLowerCase()}` : 'See the haul'}
         </button>
         <button className="po-btn" onClick={next}>
           Next client
@@ -328,6 +345,7 @@ export default function Hud() {
   const { coins, tool, orbit, hidden, counts, result, guide, life, daily, rush, n, tray, book, bookPaid } = useSpa()
   const startRush = useSpa((s) => s.startRush)
   const leaveRush = useSpa((s) => s.leaveRush)
+  const place = useSpa((s) => s.client.place)
   const spa = () => live.spa
   if (hidden) {
     return (
@@ -339,7 +357,9 @@ export default function Hud() {
     )
   }
   const t = TOOL[tool]
-  const early = counts.total > 0 && counts.popped === counts.total && !result && guide < 0 && !rush
+  // The last few hide well: Find shows itself.
+  const [at, done] = progress(counts)
+  const few = counts.total > 0 && counts.total - done <= 4 && at !== 1 && guide < 0 && !rush && !result
   const { level, have, need } = levelOf(life.pores)
   // While Dew explains, only what that step needs is on the screen.
   const learning = guide >= 0 && !result && GUIDE[guide].show !== 'find'
@@ -373,9 +393,9 @@ export default function Hud() {
       </div>
       {!tray && !learning && !(rush && rush.phase !== 'go') && (
         <div className="po-left">
-          <Round icon="find" tag="Find" big hint={guide >= 0} onClick={() => spa()?.find()} />
+          <Round icon="find" tag="Find" big hint={guide >= 0 || few} onClick={() => spa()?.find()} />
           <Round icon="orbit" tag="Turn" on={orbit} onClick={() => useSpa.setState({ orbit: !orbit })} />
-          <Round icon="face" tag="Face" onClick={() => spa()?.home()} />
+          <Round icon={place} tag={PLACES[place].name} onClick={() => spa()?.home()} />
           {!rush && <Round icon="shop" tag="Shop" onClick={open('shop')} />}
           {!rush && n >= RUSH.from && guide < 0 && <Round icon="bolt" tag="Rush" onClick={startRush} />}
         </div>
@@ -399,11 +419,6 @@ export default function Hud() {
             <b>{orbit ? 'Turning' : t.name}</b>
             <small>{orbit ? 'Drag to look around' : t.hint}</small>
           </div>
-          {early && (
-            <button className="po-btn small" onClick={finishEarly}>
-              Finish
-            </button>
-          )}
         </div>
       )}
       <Says />

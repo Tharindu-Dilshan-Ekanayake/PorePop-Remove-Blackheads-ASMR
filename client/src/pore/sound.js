@@ -145,7 +145,9 @@ const RUB = {
   spatula: [0.06, () => crackle(1, 0.03, 1.1, 2800)],
   gel: [0.062, () => goo(1, 0.03, 0.13, 620)],
   cream: [0.07, () => goo(1, 0.03, 0.15, 400)],
-  clay: [0.08, () => goo(1, 0.03, 0.17, 270)],
+  clay: [0.08, () => goo(1, 0.03, 0.13, 270)],
+  // Thick and warm: slow, low bubbles.
+  wax: [0.1, () => goo(1, 0.05, 0.15, 205)],
 }
 
 export const sound = {
@@ -207,8 +209,14 @@ export const sound = {
   slip() {
     if (ctx) tone(420, 300, 0.08, 0.004, 0.08, 'triangle')
   },
-  peel() {
+  peel(wax) {
     if (!ctx) return
+    if (wax) {
+      // Stickier: lower, and closer together.
+      crackle(9, 0.09, 0.7, 1700)
+      goo(2, 0.07, 0.08, 230)
+      return
+    }
     crackle(6, 0.09, 0.8, 2500)
     goo(1, 0.06, 0.07, 340)
   },

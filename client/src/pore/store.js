@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 import { ALL_THREE, freshDay, GIFTS, tasksOf, today } from './daily'
-import { BOOK_GIFTS, bookSize, bonusFor, BOSS, clientOf, comboCoins, FIRST_LOOK, FIRST_PICK, FOUND, GUIDE, HARD, levelGift, levelOf, LOOK, PLUGS, RUSH, rushClient, rushCoins, SORE, SPECIALS, TOOL, TOOLS, WISHES, wishPay } from './rules'
+import { BOOK_GIFTS, bookSize, bonusFor, BOSS, clientOf, comboCoins, FIRST_LOOK, FIRST_PICK, FOUND, GUIDE, HARD, levelGift, levelOf, LOOK, PLACES, PLUGS, RUSH, rushClient, rushCoins, SORE, SPECIALS, TOOL, TOOLS, WISHES, wishPay } from './rules'
 import { playAir, setAirVolume, setVolume, sound } from './sound'
 
 /** The player's progress, kept on this device. */
@@ -47,6 +47,11 @@ export const useSpa = create((set, get) => ({
   panel: null,
   result: null,
   hidden: false,
+  /** Playing with a finger rather than a mouse (the last one used), and whether tools reach out above it. */
+  touch: window.matchMedia?.('(pointer: coarse)').matches ?? false,
+  above: save?.above ?? true,
+  /** What has been explained once: {above, sharp}. */
+  told: save?.told ?? {},
   volume: save?.volume ?? 1,
   airVolume: save?.airVolume ?? 0.5,
 
@@ -129,10 +134,17 @@ export const useSpa = create((set, get) => ({
     const { n, seed } = get()
     const client = clientOf(n + 1, seed)
     set({ n: n + 1, client, pores: null, result: null, tray: false, combo: 0, say: null, counts: NONE, tool: 'loop', orbit: false, wish: HOPING, found: null })
-    const news = client.special ? SPECIALS[client.special].text : client.n === HARD.from ? HARD.text : client.n === SORE.from ? SORE.text : null
+    const news = client.n === PLACES[client.place].from ? PLACES[client.place].text : client.special ? SPECIALS[client.special].text : client.n === HARD.from ? HARD.text : client.n === SORE.from ? SORE.text : null
     if (news) get().tell(news, 7000)
     else if (client.wish) get().tell(`${client.name} has a wish: “${WISHES[client.wish.id].text(client.wish.goal)}”`, 6000)
     write()
+  },
+  /** Something worth saying once ever. */
+  tellOnce: (key, text, ms) => {
+    const { told, tell } = get()
+    if (told[key]) return
+    set({ told: { ...told, [key]: 1 } })
+    tell(text, ms)
   },
   tell: (text, ms = 4200) => set({ say: { text, id: Math.random(), ms } }),
 
@@ -197,12 +209,12 @@ export function keepNotes(fn) {
 export function write() {
   const s = useSpa.getState()
   if (!s.client) return
-  const { coins, owned, seed, n, pick, handTone, guide, volume, airVolume, life, look: worn, bought, daily, gifts, book, bookPaid, wish } = s
+  const { coins, owned, seed, n, pick, handTone, guide, volume, airVolume, life, look: worn, bought, daily, gifts, book, bookPaid, wish, above, told } = s
   // A client who has gone home glowing isn't due again: the next visit starts with the next one.
   const over = parked ? parked.result : s.result
   const pores = over ? null : parked ? parked.pores : (notes?.(s.client) ?? null)
   try {
-    localStorage.setItem(KEY, JSON.stringify({ coins, owned, seed, n: over ? n + 1 : n, pick, handTone, guide, volume, airVolume, life, look: worn, bought, daily, gifts, pores, book, bookPaid, wish: over ? undefined : wish }))
+    localStorage.setItem(KEY, JSON.stringify({ coins, owned, seed, n: over ? n + 1 : n, pick, handTone, guide, volume, airVolume, life, look: worn, bought, daily, gifts, pores, book, bookPaid, wish: over ? undefined : wish, above, told }))
   } catch {
     // Private mode: this visit still works, it just isn't remembered.
   }
@@ -301,7 +313,8 @@ export function digest(events, counts, todo, combo = 0) {
         s.tell(CHEER[Math.floor(Math.random() * CHEER.length)], 2600)
       }
     } else if (e.type === 'calm') did.calm++
-    else if (e.type === 'dry') s.tell('The mask is dry. Drag across it to peel!')
+    else if (e.type === 'dry') s.tell(e.wax ? 'The wax is set. Drag across it to pull it off!' : 'The mask is dry. Drag across it to peel!')
+    else if (e.type === 'strip') s.tell('That’s a whole strip. Let go: it sets in a second.', 2600)
     else if (e.type === 'tank') s.tell('Tank’s full! Emptying it…', 2200)
     else if (e.type === 'slip' && !rush) s.tell('It slipped! Pull a little slower.', 2200)
     else if (e.type === 'ouch') s.tell('Ouch! The red ones are sore: tweezers only, please.', 3000)
@@ -367,21 +380,11 @@ export function digest(events, counts, todo, combo = 0) {
   const c = s.counts
   if (Object.keys(counts).some((k) => c[k] !== counts[k])) {
     change.counts = counts
-    if (counts.total && counts.popped === counts.total && c.popped < c.total && guide < 0) s.tell('Every pore is empty! Now tidy up, cool and close them.')
+    if (counts.total && counts.popped === counts.total && c.popped < c.total && guide < 0) s.tell('Every pore is empty! Now tidy up, cool and close them all: then the next client can come in.', 6000)
+    // Nobody goes home half done: the next client comes when the whole face is.
     if (counts.total && !todo && !s.result) finished(s, change, 3)
   }
   if (Object.keys(change).length) useSpa.setState(change)
-}
-
-/** Sends a client home before everything is done: one star per stage finished. */
-export function finishEarly() {
-  const s = useSpa.getState()
-  const { total, popped, loose, calm, healed } = s.counts
-  if (!total || popped < total || s.result || s.rush) return
-  const change = {}
-  finished(s, change, 1 + (!loose && calm === total ? 1 : 0) + (healed === total ? 1 : 0))
-  useSpa.setState(change)
-  write()
 }
 
 /** The rush's clock, ten times a second: 3, 2, 1, a minute, and the score. */

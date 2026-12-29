@@ -23,6 +23,31 @@ vec3 pressed(vec3 p) {
   return q;
 }`
 
+/** What is held over the skin, as four sticks with round ends: from A (radius in w) to B (how dark in w). */
+export const shade = {
+  uCastA: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 9, 0.05)) },
+  uCastB: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 9, 0)) },
+}
+/** Their shadow, worked out per corner: sharp and dark where something touches, wide and faint far below it. */
+const SHADE = `
+uniform vec4 uCastA[4];
+uniform vec4 uCastB[4];
+float shaded(vec3 p) {
+  float left = 1.0;
+  for (int i = 0; i < 4; i++) {
+    if (uCastB[i].w <= 0.0) continue;
+    vec3 o = p - uCastA[i].xyz;
+    vec3 b = uCastB[i].xyz - uCastA[i].xyz;
+    float bb = dot(b, b), bl = dot(b, LAMP), bo = dot(b, o), lo = dot(LAMP, o);
+    float s = clamp((bo - bl * lo) / max(bb - bl * bl, 1e-5), 0.0, 1.0);
+    float t = max(bl * s - lo, 0.0);
+    float d = length(o + LAMP * t - b * s);
+    float r = uCastA[i].w;
+    left *= 1.0 - uCastB[i].w * 0.85 / (1.0 + t * 1.1) * (1.0 - smoothstep(r * 0.55, r * 1.35 + t * 0.4, d));
+  }
+  return left;
+}`
+
 const LIGHT = `
 ${LAMP}
 /** wrap: how far light creeps past the edge of shadow, per colour (skin lets red through). */
@@ -36,7 +61,7 @@ vec3 light(vec3 N, float lamp, float sky, vec3 wrap) {
 
 /**
  * The skin's own relief, made once: pits, fine creases and bumps as slopes (r, g), how deep a
- * spot lies (b), and slow blotches of colour (a). Tiles in both directions.
+ * spot lies (b), and how the colour varies (a). Tiles in both directions.
  */
 export function makeDetail(size) {
   const h = new Float32Array(size * size)
@@ -72,17 +97,37 @@ export function makeDetail(size) {
   const at = () => Math.floor(rnd() * size)
   // Soft unevenness, then creases, then pores: a little pit with a raised lip.
   for (let i = 0; i < 420; i++) dab(at(), at(), (9 + rnd() * 12) * u, (7 + rnd() * 9) * u, rnd() * 3, (rnd() - 0.5) * 0.5)
-  for (let i = 0; i < 2600; i++) dab(at(), at(), (6 + rnd() * 9) * u, 0.9 * u, 0.5 + rnd() * 0.5 + (rnd() < 0.4 ? 1.4 : 0), -0.09 - rnd() * 0.13)
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 2600; i++) dab(at(), at(), (6 + rnd() * 9) * u, 0.9 * u, rnd() * 3.14, -0.09 - rnd() * 0.13)
+  // Many fine ones, and few that catch the eye.
+  for (let i = 0; i < 1300; i++) {
     const x = at()
     const y = at()
-    const r = (1.5 + rnd() * rnd() * 3) * u
-    dab(x + Math.round(r), y - Math.round(r), r * 1.7, r * 1.5, rnd(), 0.32)
-    dab(x, y, r, r * 0.85, rnd() * 3, -0.95)
+    const r = (1.1 + rnd() ** 4 * 2.6) * u
+    dab(x + Math.round(r), y - Math.round(r), r * 1.7, r * 1.5, rnd(), 0.2)
+    dab(x, y, r, r * 0.8, rnd() * 3, -0.62)
   }
+  // Colour is never even: big and small patches of pigment, some redder, some paler.
+  const tan = new Float32Array(size * size)
+  const patch = (n, from, to, k) => {
+    for (let i = 0; i < n; i++) {
+      const cx = at()
+      const cy = at()
+      const r = (from + rnd() * (to - from)) * u
+      const R = Math.ceil(r * 2)
+      const by = (rnd() - 0.5) * k
+      for (let y = -R; y <= R; y++) {
+        for (let x = -R; x <= R; x++) {
+          const d = (x * x + y * y) / (r * r)
+          if (d < 4) tan[wrap(cy + y) * size + wrap(cx + x)] += by * (1 - d / 4) ** 2
+        }
+      }
+    }
+  }
+  patch(70, 22, 46, 0.7)
+  patch(500, 5, 12, 0.6)
+  patch(2600, 1.6, 3.4, 0.5)
   const data = new Uint8Array(size * size * 4)
   const byte = (x) => Math.max(0, Math.min(255, Math.round(x)))
-  const K = (Math.PI * 2) / size
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const i = y * size + x
@@ -91,7 +136,7 @@ export function makeDetail(size) {
       data[i * 4] = byte(128 - dx * 150)
       data[i * 4 + 1] = byte(128 - dy * 150)
       data[i * 4 + 2] = byte(190 + h[i] * 120)
-      data[i * 4 + 3] = byte(128 + 45 * (Math.sin(x * K * 2 + Math.sin(y * K * 3) * 1.4) + Math.sin(y * K * 2 + Math.sin(x * K * 3 + 1) * 1.7)))
+      data[i * 4 + 3] = byte(128 + 110 * tan[i])
     }
   }
   const tex = new DataTexture(data, size, size, RGBAFormat)
@@ -110,6 +155,9 @@ export function skinMaterial(detail, lite) {
     defines: lite ? { LITE: 1 } : {},
     uniforms: {
       ...press,
+      ...shade,
+      uBeard: { value: 0 },
+      uWax: { value: 0 },
       uDetail: { value: detail },
       uPaint: { value: null },
       uTone: { value: new Color() },
@@ -129,12 +177,16 @@ export function skinMaterial(detail, lite) {
     },
     vertexShader: `
       attribute float aLamp; attribute float aSky; attribute float aRing; attribute float aScalp;
-      uniform vec3 uNose; uniform vec3 uEyes;
-      varying vec3 vP; varying vec3 vN; varying vec3 vEye; varying vec2 vUv; varying vec4 vBake; varying vec4 vSoft; varying vec3 vDent;
+      uniform vec3 uNose; uniform vec3 uEyes; uniform float uBeard;
+      varying vec3 vP; varying vec3 vN; varying vec3 vEye; varying vec2 vUv; varying vec4 vBake; varying vec4 vSoft; varying vec4 vDent;
+      ${LAMP}
       ${PRESS}
+      ${SHADE}
       float blob(vec3 p, vec3 c, vec3 r) { vec3 d = (p - c) / r; return exp(-dot(d, d)); }
       void main() {
-        vP = position; vN = normal; vUv = uv; vBake = vec4(aLamp, aSky, aRing, aScalp);
+        vP = position; vN = normal; vUv = uv; 
+        float held = shaded(position);
+        vBake = vec4(aLamp * held, aSky * (0.62 + 0.38 * held), aRing, aScalp);
         // Whatever changes slowly over the face is worked out here, not for every pixel: slow blotches
         // of colour (as in makeDetail's alpha), warm cheeks, the tip of the nose, the lids.
         vec2 q = (position.xy * 0.31 + position.z * 0.17) * 6.28319;
@@ -145,12 +197,15 @@ export function skinMaterial(detail, lite) {
         float cheek = blob(M, vec3(0.50, uNose.y + 0.05, uNose.z - 0.45), vec3(0.30, 0.24, 0.6));
         vSoft = vec4(slow, cheek * 0.34 + tip * 0.30 + lid * 0.20 + slow * 0.12, tip, lid);
         // Pushed skin catches the light on its slopes.
-        vDent = vec3(0.0);
+        vDent = vec4(0.0);
         for (int i = 0; i < 3; i++) {
           vec3 d = position - uPress[i].xyz;
           float w = uPress[i].w * uPress[i].w;
-          vDent += d * (dot(uPush[i], normal) * exp(-dot(d, d) / w) * 2.0 / w);
+          vDent.xyz += d * (dot(uPush[i], normal) * exp(-dot(d, d) / w) * 2.0 / w);
         }
+        // A day's beard: upper lip, chin and jaw, up to the ears at the sides.
+        float up = position.y - uNose.y;
+        vDent.w = uBeard * smoothstep(-0.10, -0.24, up - max(abs(position.x) - 0.42, 0.0) * 0.9) * smoothstep(-1.25, -0.95, up) * smoothstep(-0.35, 0.1, normal.z + abs(normal.x));
         vec3 p = pressed(position);
         vEye = cameraPosition - p;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -158,9 +213,9 @@ export function skinMaterial(detail, lite) {
     fragmentShader: `
       uniform sampler2D uDetail; uniform sampler2D uPaint;
       uniform vec3 uTone; uniform vec3 uFlush; uniform vec3 uLipColor; uniform vec3 uHair;
-      uniform float uLipEdge; uniform vec4 uPeel; uniform vec3 uClay; uniform float uGlitter;
+      uniform float uLipEdge; uniform vec4 uPeel; uniform vec3 uClay; uniform float uGlitter; uniform float uWax;
       uniform vec4 uLash; uniform vec4 uBrow; uniform vec3 uBrowColor;
-      varying vec3 vP; varying vec3 vN; varying vec3 vEye; varying vec2 vUv; varying vec4 vBake; varying vec4 vSoft; varying vec3 vDent;
+      varying vec3 vP; varying vec3 vN; varying vec3 vEye; varying vec2 vUv; varying vec4 vBake; varying vec4 vSoft; varying vec4 vDent;
       ${LIGHT}
       void main() {
         vec3 G = normalize(vN);
@@ -192,6 +247,17 @@ export function skinMaterial(detail, lite) {
 
         vec3 col = uTone * (1.0 + slow * 0.16);
         col = mix(col, uFlush, clamp(vSoft.y, 0.0, 1.0) * 0.5);
+        // Uneven, as skin is: redder here, browner there.
+        float tan_ = det.a - 0.5;
+        col = mix(col, uFlush, clamp(tan_ * 0.62 + 0.03, 0.0, 0.4) * (1.0 - lip));
+        col *= 1.0 + min(tan_, 0.0) * vec3(0.10, 0.20, 0.26);
+        // A shaved beard: grey-blue under the skin, and the stubs themselves.
+        float beard = vDent.w * (1.0 - lip);
+        if (beard > 0.01) {
+          vec2 s = vP.xy * 300.0 + sx * 9.0 + sz * 9.0 + vec2(vP.z * 170.0 + slow * 11.0, vP.z * 120.0);
+          float stub = smoothstep(0.30, 0.85, sin(s.x + sin(s.y * 0.37) * 1.6) * sin(s.y + sin(s.x * 0.43) * 1.6));
+          col = mix(col, uHair * vec3(0.8, 0.9, 1.0) + uTone * 0.25, beard * (0.15 + 0.38 * stub));
+        }
         col *= mix(1.0, 0.78 + det.b * 0.30, 1.0 - lip);
         // A little shade on the lids, and round the lips where the skin turns under.
         col *= mix(vec3(1.0), vec3(0.90, 0.80, 0.76), lid * 0.55);
@@ -237,7 +303,7 @@ export function skinMaterial(detail, lite) {
         col = mix(col, vec3(0.42, 0.86, 0.74), gel * 0.72);
         col = mix(col, vec3(0.97, 0.93, 0.84), cream * 0.85);
 
-        vec3 N = normalize(G + bump * mix(1.0, 0.14, cover)) + vDent;
+        vec3 N = normalize(G + bump * mix(1.0, 0.14, cover)) + vDent.xyz;
         // A slab's edge, from how fast its thickness changes here.
         float thick = smoothstep(0.25, 0.85, paint.a) * 0.7 * left + max(paint.g, paint.b) * 0.25;
         vec3 px = dFdx(vP); vec3 py = dFdy(vP);
@@ -253,15 +319,24 @@ export function skinMaterial(detail, lite) {
         if (clay > 0.0) {
           vec3 claycol = uClay * (0.92 + (det.b - 0.7) * 0.35 + slow * 0.3);
           claycol += uGlitter * step(0.985, fract(sin(dot(floor(vP.xy * 90.0), vec2(12.9898, 78.233))) * 43758.5453)) * 0.9;
-          col = mix(col, claycol, clay);
+          // Wax is clear: thin parts let the skin through, thick ones are dark honey.
+          float deep = smoothstep(0.45, 0.95, paint.a);
+          claycol = mix(claycol, uClay * mix(vec3(1.35, 1.25, 1.0), vec3(0.80, 0.68, 0.55), deep), uWax);
+          col = mix(col, claycol, clay * mix(1.0, 0.70 + deep * 0.20, uWax));
         }
 
         vec3 H = normalize(LAMP + V);
         float nh = max(dot(N, H), 0.0);
         float edge = 1.0 - max(dot(N, V), 0.0); edge *= edge; edge *= edge;
         float wet = max(gel, cream * 0.5);
-        float gloss = pow(nh, mix(14.0, 90.0, wet)) * mix(0.055, 0.5, wet) + pow(nh, 46.0) * (0.02 + lip * 0.13 + tip * 0.05);
-        gloss *= mix(1.0, 0.45, clay) * (1.0 - scalp * 0.8) * mix(1.0, det.b * 1.2, 1.0 - cover);
+        // Powers by multiplying: pow() for every pixel is what a weak GPU feels.
+        float sheen = nh * nh; sheen *= sheen; sheen *= sheen; sheen *= sheen;
+        float gloss = wet > 0.0 ? pow(nh, mix(14.0, 90.0, wet)) * mix(0.055, 0.5, wet) : sheen * 0.055;
+        gloss += sheen * sheen * sheen * (0.02 + lip * 0.13 + tip * 0.05);
+        // Oil on the nose, the forehead and the chin, broken up by the relief.
+        gloss += sheen * (0.035 + tip * 0.10) * (1.0 - cover) * smoothstep(0.55, 0.85, det.b);
+        if (clay * uWax > 0.0) gloss = mix(gloss, pow(nh, 70.0) * 0.75 + pow(nh, 12.0) * 0.10, clay);
+        gloss *= mix(1.0, 0.45, clay * (1.0 - uWax)) * (1.0 - scalp * 0.8) * mix(1.0, det.b * 1.2, 1.0 - cover);
         vec3 outc = max(col * lit, uLipColor * mix(0.10, 0.26, lip)) + gloss * vBake.x * vec3(1.0, 0.96, 0.9) + edge * vBake.y * 0.10 * vec3(1.0, 0.9, 0.86);
         gl_FragColor = vec4(outc, 1.0);
         #include <colorspace_fragment>
@@ -270,20 +345,26 @@ export function skinMaterial(detail, lite) {
 }
 
 /** Hands, shirt, hair and headband: one plain, softly lit material with a pattern each. */
-export function softMaterial(kind) {
+export function softMaterial(kind, detail = null) {
   const PATTERN = {
     hand: `
+      // The skin's own relief and uneven colour, from the same picture as the face's.
+      vec4 det = texture2D(uPaint, vP.xy * 1.7 + vP.z * 0.6);
+      vec3 grain = (vT * (det.x - 0.502) + cross(N, vT) * (det.y - 0.502));
       // Rosy at the edges, fingertips and knuckles; a glossy nail on the first finger.
       float knuckle = exp(-pow((vP.y + 0.27) / 0.035, 2.0)) + exp(-pow((vP.y + 0.50) / 0.05, 2.0));
       col = mix(col, uColorB, pow(1.0 - max(dot(N, V), 0.0), 2.0) * 0.45 + smoothstep(-0.22, 0.0, vP.y) * 0.28 + knuckle * 0.10);
-      col *= 0.90 + 0.02 * sin(vP.y * 260.0) * knuckle;
+      col *= (0.90 + 0.05 * sin(vP.y * 240.0 + sin(vP.x * 60.0) * 1.5) * knuckle) * (0.80 + det.b * 0.27);
+      col = mix(col, uColorB, clamp((det.a - 0.5) * 0.8 + 0.04, 0.0, 0.5));
+      col *= 1.0 + min(det.a - 0.5, 0.0) * vec3(0.12, 0.22, 0.28);
       vec2 q = vec2(vP.x / 0.050, (vP.y + 0.075) / 0.062);
       float nail = (1.0 - smoothstep(0.86, 1.0, pow(abs(q.x), 3.0) + pow(abs(q.y), 3.0))) * step(-0.005, vP.z);
       float white = smoothstep(0.55, 0.70, q.y) * (1.0 - step(0.5, uNail.a));
       vec3 polish = mix(mix(uColorB, vec3(1.0, 0.62, 0.60), 0.6), uNail.rgb, step(0.25, uNail.a));
+      N = normalize(N + grain * 0.9 * (1.0 - nail));
       col = mix(col, mix(polish, vec3(0.98, 0.93, 0.89), white), nail * mix(0.85, 0.96, step(0.25, uNail.a)));
       float speck = step(0.93, fract(sin(dot(floor(vP.xy * 700.0), vec2(12.9898, 78.233))) * 43758.5453));
-      gloss = nail * (pow(max(dot(N, normalize(LAMP + V)), 0.0), 30.0) * 0.45 + uGlitter * speck * 0.7);
+      gloss = (1.0 - nail) * pow(max(dot(N, normalize(LAMP + V)), 0.0), 18.0) * 0.07 * det.b + nail * (pow(max(dot(N, normalize(LAMP + V)), 0.0), 30.0) * 0.45 + uGlitter * speck * 0.7);
       wrap = vec3(0.42, 0.22, 0.16);`,
     shirt: `
       if (!gl_FrontFacing) N = -N;
@@ -312,7 +393,8 @@ export function softMaterial(kind) {
       if (on < 0.45) discard;
       if (dot(N, V) < 0.0) N = -N;
       col *= 0.92 + 0.10 * smoothstep(0.45, 0.62, on) + 0.03 * sin(vP.x * 60.0) * sin(vP.y * 55.0);
-      gloss = pow(max(dot(N, normalize(LAMP + V)), 0.0), 26.0) * 0.14 + uGlitter * step(0.985, fract(sin(dot(floor(vec2(vBand, vBake.y) * 500.0), vec2(12.9898, 78.233))) * 43758.5453)) * 0.8;
+      col *= mix(vec3(1.0), mix(vec3(1.35, 1.25, 1.0), vec3(0.95, 0.85, 0.7), smoothstep(0.5, 0.95, on)), uWax);
+      gloss = uWax * pow(max(dot(N, normalize(LAMP + V)), 0.0), 60.0) * 0.6 + pow(max(dot(N, normalize(LAMP + V)), 0.0), 26.0) * 0.14 + uGlitter * step(0.985, fract(sin(dot(floor(vec2(vBand, vBake.y) * 500.0), vec2(12.9898, 78.233))) * 43758.5453)) * 0.8;
       wrap = vec3(0.35);
       vBakeSky = 0.95;`,
   }
@@ -324,7 +406,7 @@ export function softMaterial(kind) {
     uniforms: {
       uColor: { value: new Color() }, uColorB: { value: new Color() }, uGloss: { value: 0 }, uGlitter: { value: 0 },
       // Polish: its colour, and 0 for none, 0.3 with white tips, 1 all over.
-      uNail: { value: new Vector4() }, uPaint: { value: null },
+      uNail: { value: new Vector4() }, uPaint: { value: detail }, uWax: { value: 0 },
     },
     vertexShader: `
       attribute float aSky;
@@ -347,12 +429,13 @@ export function softMaterial(kind) {
           vT = aSide;
         #endif
         ${kind === 'shirt' ? 'vBake.x = aLamp;' : ''}
+        ${kind === 'hand' ? 'vT = normalize(mat3(modelMatrix) * vec3(1.0, 0.0, 0.0));' : ''}
         vec4 w = modelMatrix * vec4(position, 1.0);
         vEye = cameraPosition - w.xyz;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: `
-      uniform vec3 uColor; uniform vec3 uColorB; uniform float uGloss; uniform float uGlitter; uniform vec4 uNail; uniform sampler2D uPaint;
+      uniform vec3 uColor; uniform vec3 uColorB; uniform float uGloss; uniform float uGlitter; uniform float uWax; uniform vec4 uNail; uniform sampler2D uPaint;
       varying vec3 vP; varying vec3 vN; varying vec3 vEye; varying vec2 vBake; varying float vBand; varying vec3 vT;
       ${LIGHT}
       void main() {
@@ -467,7 +550,9 @@ export function plugMaterial() {
         vec3 third = cross(axis, bend);
         float seed = fract(aDir.w * 7.13);
         float body = mix(0.62, 1.0, smoothstep(0.0, 0.55, t)) * (1.0 + 0.09 * sin(t * 11.0 + seed * 20.0));
-        float R = r * body * uv.x;
+        // No two are quite round.
+        float px = position.x, py = position.y;
+        float R = r * body * uv.x * (1.0 + 0.10 * (px * px - py * py) * sin(seed * 43.0) + 0.09 * px * (px * px - 3.0 * py * py) * cos(seed * 71.0));
         float along = aPlug.x - len * (1.0 - t) + uv.y * r * 0.75;
         float k = aPlug.z / len;
         float th = k * max(along, 0.0);
@@ -530,7 +615,7 @@ export function holeMaterial() {
     vertexShader: `
       attribute vec4 aPos;
       attribute vec4 aDir;
-      attribute vec3 aHole; // open, strength, kind (1 sore, 2 hard)
+      attribute vec3 aHole; // open, strength, kind (1 sore, 2 hard, 3 a mole)
       varying vec2 vQ; varying vec3 vHole; varying vec2 vLight;
       ${LAMP}
       ${PRESS}
@@ -551,16 +636,22 @@ export function holeMaterial() {
       void main() {
         float d = length(vQ);
         float turn = dot(vQ / max(d, 1e-3), normalize(vLight + 1e-4));
-        // Full: a soft groove round the plug.
-        float groove = smoothstep(1.75, 1.0, d) * 0.55;
-        vec4 full = vec4(uFlush * 0.30, groove);
+        // Full: a thin dark crevice round the plug, then skin that swells up round it: lit on the
+        // lamp's side, in shade on the other, and a little red. Over the plug itself: nothing.
+        float over = smoothstep(0.72, 0.98, d);
+        float groove = smoothstep(1.34, 1.0, d) * over * 0.72;
+        float swell = smoothstep(2.1, 1.35, d) * over;
+        vec3 rim = mix(uFlush * vec3(0.80, 0.50, 0.46), uFlush * 1.15 + 0.05, smoothstep(-0.5, 0.7, turn));
+        vec4 full = vec4(mix(rim, uFlush * 0.16, groove), max(groove, swell * (0.20 + 0.16 * abs(turn))));
         // Sore: a swollen red ring.
         float ring = smoothstep(2.1, 1.55, d) * smoothstep(0.95, 1.3, d);
         full = mix(full, vec4(mix(full.rgb, vec3(0.86, 0.10, 0.09) * (1.0 + turn * 0.3), smoothstep(1.0, 1.25, d)), max(groove, ring * 0.92)), step(0.5, vHole.z) * step(vHole.z, 1.5));
         // Hard: a dry, cracked crust.
         float crack = smoothstep(-0.75, -0.35, sin(atan(vQ.y, vQ.x) * 7.0 + d * 3.0));
         float crust = smoothstep(2.0, 1.7, d + crack * 0.12) * smoothstep(0.95, 1.1, d) * crack;
-        full = mix(full, vec4(mix(full.rgb, vec3(0.62, 0.64, 0.66) * (1.0 + turn * 0.3), crust), max(groove, crust * 0.9)), step(1.5, vHole.z));
+        full = mix(full, vec4(mix(full.rgb, vec3(0.62, 0.64, 0.66) * (1.0 + turn * 0.3), crust), max(groove, crust * 0.9)), step(1.5, vHole.z) * step(vHole.z, 2.5));
+        // A mole: flat, brown, darker in the middle.
+        full = mix(full, vec4(uFlush * vec3(0.44, 0.34, 0.30) * (0.8 + d * 0.2), smoothstep(1.15 + turn * 0.12, 0.45, d)), step(2.5, vHole.z));
         // Open: dark in the middle, the wall across from the lamp lit, a swollen lip round it.
         float wall = smoothstep(0.35, 1.0, d);
         vec3 deep = mix(vec3(0.030, 0.004, 0.006), uFlush * vec3(0.62, 0.17, 0.17) * (0.62 - turn * 0.55), wall);

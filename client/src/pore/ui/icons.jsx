@@ -61,6 +61,17 @@ const ART = {
       <path d="M9 10v.6M15 10v.6M9.3 14.300q2.7 2 5.4 0" />
     </g>
   ),
+  ear: (
+    <g stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 10a6.300 6.300 0 0 1 12.600 0c0 4.200-3.600 5-4.300 8.200-.5 2.300-1.700 3.300-3.300 3.300-2 0-3.200-1.300-3.200-3" />
+      <path d="M9.300 10.300a3 3 0 0 1 6 0c0 2-2.600 2.200-2.600 4.300" />
+    </g>
+  ),
+  back: (
+    <g stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9.300 3v3.200C9.300 8 4 7.600 4 11.500V21M14.700 3v3.200C14.700 8 20 7.600 20 11.500V21M12 10.500v5.500M7.500 13.500V21M16.500 13.500V21M7.500 18.500h9" />
+    </g>
+  ),
   lock: (
     <>
       <rect x="4.5" y="10" width="15" height="11" rx="3" fill="#ffcc4d" stroke="#8a5320" strokeWidth="2" />

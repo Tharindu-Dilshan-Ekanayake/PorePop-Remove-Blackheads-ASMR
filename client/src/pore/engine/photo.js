@@ -8,7 +8,7 @@ const EDGE = 7
 
 /** How each tool lies in its picture: where the handle points; [head, k]: the handle beyond `head` is k as long, or it'd be a thin line. */
 const HANDLE = new Vector3(0.66, -0.7, 0.28).normalize()
-const SHORT = { loop: [0.2, 0.42, 1.5], tweezers: [0.1, 0.62, 1.45], vacuum: [0.6, 0.72, 1.18], spatula: [0.24, 0.36, 1.25], gel: [0.38, 0.6, 1.15], cream: [0.38, 0.6, 1.15], clay: [0.38, 0.6, 1.15] }
+const SHORT = { loop: [0.2, 0.42, 1.5], tweezers: [0.1, 0.62, 1.45], vacuum: [0.6, 0.72, 1.18], spatula: [0.24, 0.36, 1.25], gel: [0.38, 0.6, 1.15], cream: [0.38, 0.6, 1.15], clay: [0.38, 0.6, 1.15], wax: [0.3, 0.72, 1.35] }
 
 function stout(geo, [head, k, wide]) {
   const p = geo.getAttribute('position')
@@ -65,7 +65,7 @@ export function photograph(gl, spa, list) {
     } else {
       const mesh = add(id === 'cloth' ? buildTool(id) : stout(buildTool(id, style.mask), SHORT[id]), mats.tool)
       if (id === 'cloth') mesh.rotation.set(-0.5, 0.25, 0.18)
-      else if (SHORT[id] && (id === 'clay' || id === 'gel' || id === 'cream')) {
+      else if (SHORT[id] && (id === 'clay' || id === 'gel' || id === 'cream' || id === 'wax')) {
         // Standing in its jar.
         const jar = add(buildJar(id, style.mask), mats.tool)
         jar.rotation.x = 0.62
