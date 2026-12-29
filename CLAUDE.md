@@ -1,3 +1,71 @@
+# PorePop: what the client is now
+
+Since 2026-12-29 the client starts a different game: a face spa where you clear blackheads, built to
+match the PorePop video in `reference/`. `client/src/main.jsx` renders `client/src/pore/PoreApp.jsx`.
+**Everything below "+1 Centipede Legs" describes the older game**: its source is still here
+(`App.jsx`, `shared/`, most of `server/`) but isn't in the client build. The goal, limits, rendering and HUD rules
+there still apply to both.
+
+- **Deploying:** every push to `dev` or `main` ships to Bloxity as `porepop-remove-blackheads-asmr` (`deploy.yml`): `dev` to
+  https://porepop-remove-blackheads-asmr.dev.play.bloxity.io, `main` to players. It needs the repository secret
+  `LEGION_DEPLOY_TOKEN`, which is never written in a file. The server runs the centipede's rooms, boards and knobs only
+  under that game's id (`isCentipede`). It sleeps when nobody plays; `online.js` wakes it through the matchmaker.
+- **Name:** "PorePop! Removes Blackheads ASMR" (`client/index.html`, `TITLE` in `pore/rules.js`, `ui/Cover.jsx`). "PorePop" is
+  also an existing Roblox game's name.
+- **Engine:** `pore/engine/Spa.js`, plain three.js, one `update()` a frame. It never touches the store:
+  `PoreApp` reads its events at 10 Hz. Prices, tools and clients are in `pore/rules.js`.
+- **Paint** (soreness, gel, cream, clay) is one texture over the face (`engine/paint.js`); pores are instanced.
+- **Faces, hands, shirt:** `client/public/face/*.bin`, built by `scripts/build-face.mjs` from MakeHuman (CC0).
+- **Sound is the point: it's ASMR.** Made in code (`pore/sound.js`), built behind the loading screen, heard after the
+  first tap. Close and soft, on the side of the head the tool is on, never sudden.
+  **No steady noise, ever:** hissing beds (rain, rubbing, the vacuum) sounded like wind and were taken out. Wet is bubbles
+  (`blip`, `goo`), dry is ticks (`crackle`), the vacuum purrs, and there's quiet in between.
+  Loudest 50 ms, measured: pops -28 to -22 dB, squeezing -40 rising to -30, rubbing -38 to -32, rooms -35 or less.
+  Keep that order: tools over the room.
+- **Tools** are models made in code (`engine/tools3d.js`). Their icons are pictures of those same models, taken behind the
+  loading screen and again after an upgrade, polish or mask (`engine/photo.js`, `pics.js`): never draw an icon by hand.
+- **Guide** (`GUIDE` in `rules.js`): eight steps, only for someone's first time. A finger shows what to do, only that step's
+  tool is lit, Skip ends it, Settings plays it again. A step with nothing left to do passes by itself.
+- **Calm by default:** a client has no timer. The clock is only in the **Rush** (60 s, from the third client, the same
+  plain tools for everyone). Every third client is special (`SPECIALS`); staying away never costs anything (`daily.js`).
+- **Challenges** (numbers and texts in `rules.js`), never in the Rush, never a "game over":
+  - *Wishes* (`WISHES`): each client from the second on asks for something; granted pays `wishPay`, missed costs nothing.
+    Followed in `digest` (`wishAfter` in `store.js`).
+  - *Hard* pores (grey crust, client 4 on) need gel first; *sore* ones (red ring, client 7 on) only take tweezers. `Spa.suits(p)`
+    decides, `refuse(p)` says so. Every tool must ask it. Whatever is remembered per pore goes in `Spa.notes()`.
+  - *Boss* (`BOSS`), every fifth client: four steps with four free tools. It has one finer mesh of its own (one draw call more).
+  - *Plug book* (`PLUGS`, on the gift button's second page): striped plugs, two clients in three; three only from bosses.
+- **Coins** buy tools, their upgrades, and looks (`LOOKS`). Looks never make anyone better.
+- **Leaderboards** (`server/src/spaBoards.js`, `pore/online.js`): Rush this week, Stars, Pores. The game is played on the
+  device, so a score is a claim, kept within what a person can do: not cheat-proof. Guests show as "Guest 1234".
+  The game never waits for the server; `/?offline` does without.
+- **Saves** are on the device only (`porepop.save.v1`).
+- **The top left corner is the host site's**, for its logos: nothing of ours goes there on any screen (menus and the loading
+  screen included). Its size is `--logo-w` / `--logo-h` at the top of `pore.css` (150x48, a guess until Bloxity's is known);
+  the rest follows from `--under` and `--beside`.
+- **Bars** (`.po-bar`) have no rounded clip with something moving inside: that froze the first pops for 100 ms.
+- `/?debug` gives `window.__pore`.
+
+Measured 2026-12-29 on a fast laptop, 150 pores on one face (the game has 46-64 on the first clients):
+
+| Metric              | LOW    | MEDIUM  | HIGH    |
+|---------------------|--------|---------|---------|
+| Draw calls          | 14     | 14      | 14      |
+| Triangles           | 89.0k  | 121.8k  | 145.8k  |
+| Texture memory      | 2.3 MB | 5.3 MB  | 9.3 MB  |
+| Largest texture     | 512    | 1024    | 1024    |
+| Slowest frame       | 17 ms  | 17 ms   | 18 ms   |
+
+After the challenges and the optimizing (same day): at most 12 calls and 88.4k / 121.1k / 145.1k triangles, slowest frame 18 ms.
+A close-up on LOW drawn without a graphics card, only for comparing: 24 ms at 390x844 (36 before), 41 ms at 1366x768 (66).
+
+Download before playable 0.93 MB; on Fast 4G with a 4x slower CPU 0.8 s to the first choice and 1.7 s from Start to
+playing, even for someone who taps Start at once; SDK excluded.
+Known gaps: no low-end device tried; sounds were measured, not judged by ear; the published server's address in
+`online.js` is untested.
+
+---
+
 # +1 Centipede Legs: project rules
 
 A centipede with your Bloxity avatar's head: train for legs, climb twenty stages of walls for

@@ -16,6 +16,12 @@ export const QUALITY_LEVELS = ['LOW', 'MEDIUM', 'HIGH']
 export const PRESETS = {
   LOW: {
     dpr: 1,
+    /** The spa (src/pore): the skin's relief, what's painted on it, hair, and plugs (round, long). */
+    skinTexture: 512,
+    skinLite: true,
+    paintTexture: 512,
+    fineHair: false,
+    plugDetail: [10, 5],
     antialias: false,
     /** 'blob' = a soft disc under every segment; 'realtime' = shadow-mapped sun. */
     shadows: 'blob',
@@ -49,6 +55,12 @@ export const PRESETS = {
   },
   MEDIUM: {
     dpr: 1.25,
+    /** The spa (src/pore): the skin's relief, what's painted on it, hair, and plugs (round, long). */
+    skinTexture: 512,
+    skinLite: false,
+    paintTexture: 1024,
+    fineHair: true,
+    plugDetail: [10, 8],
     antialias: true,
     shadows: 'blob',
     shadowMapSize: 0,
@@ -71,6 +83,12 @@ export const PRESETS = {
   },
   HIGH: {
     dpr: 1.5,
+    /** The spa (src/pore): the skin's relief, what's painted on it, hair, and plugs (round, long). */
+    skinTexture: 1024,
+    skinLite: false,
+    paintTexture: 1024,
+    fineHair: true,
+    plugDetail: [14, 10],
     antialias: true,
     shadows: 'realtime',
     shadowMapSize: 1024,

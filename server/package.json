@@ -1,7 +1,7 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "Authoritative game server for +1 Centipede Legs: Colyseus rooms, persistence and Bloxity auth.",
+  "description": "PorePop's server: leaderboards and Bloxity auth (and the rooms of +1 Centipede Legs, the game before it).",
   "main": "src/server.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
