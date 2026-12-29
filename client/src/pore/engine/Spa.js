@@ -3,14 +3,15 @@ import {
   InstancedBufferGeometry, MathUtils, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector2, Vector3,
 } from 'three'
 
-import { BOSS, BOSS_COINS, coinsFor, FINISH, hardShare, REACH, soreShare, SPEED, TANK, TOOL, workOf } from '../rules'
+import { BOSS, BOSS_COINS, coinsFor, FINISH, hardShare, PLACES as RULES, REACH, soreShare, SPEED, STRIP, TANK, TOOL, workOf } from '../rules'
 import { sound } from '../sound'
 import { Bvh } from './bvh'
 import { buildBand, buildBrows, buildHair, hairAt, hatSpot, scalpAttribute } from './hair'
-import { loadHand, loadHead, loadShirt } from './load'
+import { loadBack, loadHand, loadHead, loadShirt } from './load'
 import { Paint } from './paint'
+import { backOk, backRay, backUv, earAt, earOk, earRay, earUv, PLACES } from './places'
 import { random } from './random'
-import { glassMaterial, holeMaterial, makeDetail, plugMaterial, press, skinMaterial, softMaterial, toolMaterial } from './shaders'
+import { glassMaterial, holeMaterial, makeDetail, plugMaterial, press, shade, skinMaterial, softMaterial, toolMaterial } from './shaders'
 import { BITS, buildBits, buildGlass, buildHat, buildTool, buildTray } from './tools3d'
 
 /** A plug's shape, a round-ended rod: x, y a unit circle, z how far along; uv = [radius, cap]. */
@@ -53,7 +54,6 @@ const kindOf = (p) => (p.rare >= 0 ? 10 + p.rare : p.kind === 2 ? 2 : p.type ===
  * A pore: s 0 full, 1 plug on its way out, 2 plug lying loose on the skin, 3 plug gone.
  */
 const FOV = 26
-const HOME = new Vector3(0, 0.12, 0.25)
 const NEAREST = 0.85
 const TAU = Math.PI * 2
 const clamp = MathUtils.clamp
@@ -78,6 +78,12 @@ const _ring2 = { x: 0, y: 0 }
 /** Where things are, for Spa.moved(). */
 const now = new Float32Array(21)
 
+/** A new pore, full. */
+const poreAt = (i, p, n, r, rnd) => ({
+  i, p, n, r, len: r * (3.6 + rnd() * 3.4) + 0.012, curl: 0.4 + rnd() * 1.5, turn: Math.PI / 2 + (rnd() - 0.5) * 2, kind: rnd() < 0.18 ? 1 : 0,
+  s: 0, out: 0, show: 0, lie: 0, calm: 0, heal: 0, shut: 0, clay: false, side: new Vector3(), wait: 0, ride: false, ru: 0, rd: 0, type: '', soft: 0, step: 0, rare: -1,
+})
+
 const FLAP_U = 16
 const FLAP_V = 26
 /** How tightly the mask curls as it comes off. */
@@ -86,6 +92,13 @@ const CURL = 0.075
 const COMBO = 2.2
 /** Plugs lie on the towel this much bigger than they were. */
 const HEAP = 2.5
+const WAX = '#d08a24'
+/** Seconds until a sheet can come off: wax sets faster than a mask dries. */
+const SETS = (wax) => (wax ? 1 : 1.5)
+/** How thick each tool is, for its shadow on the skin. */
+const THICK = { loop: 0.045, tweezers: 0.04, vacuum: 0.09, spatula: 0.07, cloth: 0.2, gel: 0.07, cream: 0.07, clay: 0.07, wax: 0.05 }
+/** Brushes and sticks that spread something. */
+const spreads = (id) => id === 'gel' || id === 'cream' || id === 'clay' || id === 'wax'
 
 export class Spa {
   constructor(scene, camera, element, settings) {
@@ -97,6 +110,7 @@ export class Spa {
     scene.add(this.root)
     this.events = []
     this.pores = []
+    this.moles = []
     this.owned = [] // things to dispose of
     this.client = null
     this.time = 0
@@ -106,7 +120,7 @@ export class Spa {
 
     this.detail = makeDetail(settings.skinTexture)
     this.mats = {
-      skin: skinMaterial(this.detail, settings.skinLite), plug: plugMaterial(), hole: holeMaterial(), hand: softMaterial('hand'), shirt: softMaterial('shirt'),
+      skin: skinMaterial(this.detail, settings.skinLite), plug: plugMaterial(), hole: holeMaterial(), hand: softMaterial('hand', this.detail), shirt: softMaterial('shirt'),
       hair: softMaterial('hair'), brow: softMaterial('hair'), towel: softMaterial('towel'), tool: toolMaterial(), hat: toolMaterial(), clay: softMaterial('clay'), glass: glassMaterial(),
     }
     this.mats.hair.side = this.mats.brow.side = this.mats.shirt.side = this.mats.clay.side = DoubleSide
@@ -115,10 +129,16 @@ export class Spa {
     this.style = { mask: '#4f78a8', nail: null, hat: null, glitter: 0 }
     this.clearDepth = (gl) => gl.clearDepth()
 
-    this.cam = { yaw: 0.35, pitch: 0.05, dist: 9, to: { yaw: 0, pitch: 0, dist: 6 }, at: HOME.clone(), toAt: HOME.clone() }
+    this.cam = { yaw: 0.35, pitch: 0.05, dist: 9, to: { yaw: 0, pitch: 0, dist: 6 }, at: PLACES.face.home.clone(), toAt: PLACES.face.home.clone() }
+    this.place = PLACES.face
     this.pointers = new Map()
     this.mode = 'idle' // idle, tool, orbit, pinch
     this.orbitOnly = false
+    // A finger hides what it touches: on a touchscreen the tool reaches out above it.
+    this.touch = window.matchMedia?.('(pointer: coarse)').matches ?? false
+    this.above = true
+    this.pace = 0
+    this.took = false
     this.hit = { on: false, p: new Vector3(), n: new Vector3(0, 0, 1) }
     this.held = 0
     this.grip = -1
@@ -126,7 +146,7 @@ export class Spa {
     this.tool = { id: 'loop', level: 0, mesh: null, p: new Vector3(0, 0, 3), n: new Vector3(0, 0, 1), show: 0, geos: {} }
     this.tank = 0
     this.empty = 0
-    this.clay = { on: false, since: 0, dir: new Vector3(1, 0, 0), min: 0, max: 0, front: 0, peeling: false, from: new Vector2(), dabs: [], letGo: false, mid: new Vector3(), n: new Vector3(), x: new Vector3(), wide: 0.2, fly: 0, rest: new Float32Array((FLAP_U + 1) * (FLAP_V + 1) * 3) }
+    this.clay = { on: false, wax: false, since: 0, dir: new Vector3(1, 0, 0), min: 0, max: 0, front: 0, peeling: false, from: new Vector2(), dabs: [], letGo: false, mid: new Vector3(), n: new Vector3(), x: new Vector3(), off: new Vector3(), wide: 0.2, fly: 0, rest: new Float32Array((FLAP_U + 1) * (FLAP_V + 1) * 3) }
     this.last = new Vector3(9, 9, 9)
     this.spots = Array.from({ length: 500 }, () => new Vector3())
     this.tick = 0
@@ -144,19 +164,25 @@ export class Spa {
   // --- who is in the chair --------------------------------------------------------------
   async seat(client, saved) {
     const job = (this.job = {})
-    const [head, shirt, hand] = await Promise.all([loadHead(client.head), loadShirt(), loadHand(this.settings.fineHair)])
+    const behind = client.place === 'back'
+    const [head, shirt, hand] = await Promise.all([behind ? loadBack(client.sex) : loadHead(client.head), behind ? null : loadShirt(), loadHand(this.settings.fineHair)])
     if (this.job !== job || this.gone) return false
     this.leave()
     this.client = client
+    this.place = PLACES[client.place]
     this.boss = null
     this.metBoss = false
     this.glow = false
     this.glowed = 0
-    const { geo, marks, ring } = head
+    const { geo, ring } = head
+    // Someone from behind has no nose or eyes: far off, their colours show nowhere.
+    const marks = head.marks ?? { nose: [0, -99, 0], eyeL: [0, -99, 0] }
     const pos = geo.getAttribute('position').array
     this.geo = geo
     this.bvh = new Bvh(pos, geo.index.array)
-    scalpAttribute(geo)
+    if (behind) backUv(geo)
+    else scalpAttribute(geo)
+    if (client.place === 'ear') earUv(geo)
     const { mats, settings } = this
     const u = mats.skin.uniforms
     u.uTone.value.set(client.tone.skin)
@@ -165,6 +191,7 @@ export class Spa {
     u.uHair.value.set(client.hair)
     u.uNose.value.fromArray(marks.nose)
     u.uEyes.value.set(marks.eyeL[0], marks.eyeL[1] + 0.03, marks.eyeL[2] + 0.12)
+    u.uBeard.value = behind ? 0 : (client.beard ?? 0)
     mats.hole.uniforms.uFlush.value.set(client.tone.flush)
     mats.hair.uniforms.uColor.value.set(client.hair)
     mats.hair.uniforms.uGloss.value = client.style === 'afro' || client.style === 'puff' ? 0.015 : 0.09
@@ -186,17 +213,24 @@ export class Spa {
       return mesh
     }
     add(geo, mats.skin, 1)
-    add(shirt, mats.shirt, 2)
-    add(buildHair(this.bvh, marks, client.style, client.seed, settings.fineHair), mats.hair, 0)
-    const brows = buildBrows(this.bvh, marks, { ...client.brow, seed: client.seed, fine: settings.fineHair })
-    add(brows, mats.brow, 2)
-    u.uLash.value.fromArray(brows.userData.lash)
-    u.uBrow.value.set(marks.eyeL[1], client.brow.arch, client.brow.thick, 0)
-    u.uBrowColor.value.copy(mats.brow.uniforms.uColor.value)
-    add(buildBand(this.bvh), mats.towel, 0)
+    if (behind) {
+      add(head.cloth, mats.towel, 0)
+      u.uBrow.value.set(-99, 0, 1, 0)
+    } else {
+      add(shirt, mats.shirt, 2)
+      add(buildHair(this.bvh, marks, client.style, client.seed, settings.fineHair), mats.hair, 0)
+      const brows = buildBrows(this.bvh, marks, { ...client.brow, seed: client.seed, fine: settings.fineHair })
+      add(brows, mats.brow, 2)
+      u.uLash.value.fromArray(brows.userData.lash)
+      u.uBrow.value.set(marks.eyeL[1], client.brow.arch, client.brow.thick, 0)
+      u.uBrowColor.value.copy(mats.brow.uniforms.uColor.value)
+      add(buildBand(this.bvh), mats.towel, 0)
+    }
     mats.clay.uniforms.uPaint.value = this.paint.target.texture
     this.wearHat()
 
+    this.towel = head.towel
+    this.ear = client.place === 'ear' ? earAt(geo) : null
     this.scatter(client, marks, ring, saved)
     this.addPlugs(add)
     this.addFlap(add)
@@ -213,6 +247,8 @@ export class Spa {
       return m
     })
     this.hands[0].onBeforeRender = this.clearDepth
+    // After the first, or it's drawn before the depth is cleared wherever it's the further one.
+    this.hands[1].renderOrder = 21
     this.owned.push(hand)
     this.setTool(this.tool.id, this.tool.level)
 
@@ -226,7 +262,7 @@ export class Spa {
 
   /** Uses both brushes once, changing nothing. */
   warmPaint(gl) {
-    this.paint.dab(this.pores[0]?.p ?? HOME, 0.05, 0, 0, 0, 0)
+    this.paint.dab(this.pores[0]?.p ?? this.place.home, 0.05, 0, 0, 0, 0)
     this.paint.wane(0, 0, 0, 0.0041)
     this.paint.flush(gl, 160)
   }
@@ -272,7 +308,8 @@ export class Spa {
     const list = []
     const extra = random(client.seed + 77)
     if (special === 'boss') this.placeBoss(list, [[0.42, ny + 0.08], [-0.42, ny + 0.08], [0.1, eye[1] + 0.5], [0.3, ny - 0.28]][Math.floor(extra() * 4)], nz, nor)
-    for (let tries = 0; list.length < client.pores && tries < 9000; tries++) {
+    if (client.place !== 'face') this.scatterElsewhere(list, client, rnd, nor)
+    for (let tries = 0; client.place === 'face' && list.length < client.pores && tries < 9000; tries++) {
       let k = rnd()
       let spot = spots[0]
       for (const s of spots) {
@@ -300,10 +337,7 @@ export class Spa {
       const big = rnd()
       const r = Math.min(grow * (big < bigs[0] ? 0.024 + rnd() * 0.013 : big < bigs[1] ? 0.012 + rnd() * 0.008 : 0.0055 + rnd() * 0.005), 0.05)
       if (list.some((q) => q.p.distanceTo(at) < q.r + r + 0.012)) continue
-      list.push({
-        i: list.length, p: at, n, r, len: r * (3.6 + rnd() * 3.4) + 0.012, curl: 0.4 + rnd() * 1.5, turn: Math.PI / 2 + (rnd() - 0.5) * 2, kind: rnd() < 0.18 ? 1 : 0,
-        s: 0, out: 0, show: 0, lie: 0, calm: 0, heal: 0, shut: 0, clay: false, side: new Vector3(), wait: 0, ride: false, ru: 0, rd: 0, type: '', soft: 0, step: 0, rare: -1,
-      })
+      list.push(poreAt(list.length, at, n, r, rnd))
     }
     // One golden plug in every face; a lucky client has many.
     for (let left = special === 'gold' ? 9 : 1, k = Math.floor(rnd() * list.length), n = 0; left && n < list.length; n++) {
@@ -345,6 +379,66 @@ export class Spa {
       }
     }
     this.pores = list
+    this.addMoles(client, marks, nz, nor)
+  }
+
+  /** The same on ears and backs, where every spot is as good as the next. */
+  scatterElsewhere(list, client, rnd, nor) {
+    const { ear, towel, bvh } = this
+    const { size } = RULES[client.place]
+    for (let tries = 0; list.length < client.pores && tries < 9000; tries++) {
+      const { o, d } = ear ? earRay(rnd, ear) : backRay(rnd)
+      const h = bvh.cast(o.x, o.y, o.z, d.x, d.y, d.z)
+      if (!h) continue
+      const at = new Vector3().copy(o).addScaledVector(d, h.t)
+      const n = this.normalAt(h, nor, new Vector3())
+      if (!(ear ? earOk(at, n) : backOk(at, n, towel))) continue
+      const big = rnd()
+      const r = Math.min(size * (big < 0.06 ? 0.024 + rnd() * 0.013 : big < 0.32 ? 0.012 + rnd() * 0.008 : 0.0055 + rnd() * 0.005), 0.05)
+      if (list.some((q) => q.p.distanceTo(at) < q.r + r + 0.012)) continue
+      list.push(poreAt(list.length, at, n, r, rnd))
+    }
+  }
+
+  /** A mole or three, and freckles on some, faint enough that nobody takes them for pores. Drawn with the pores. */
+  addMoles(client, marks, nz, nor) {
+    const rnd = random(client.seed + 501)
+    const eye = marks.eyeL
+    const freckled = rnd() < 0.4
+    const plain = 1 + Math.floor(rnd() * 3)
+    const wanted = plain + (freckled ? 40 : 0)
+    this.moles = []
+    if (client.place === 'back') {
+      // Backs have a few more of them, and freckles on the shoulders.
+      for (let tries = 0; this.moles.length < wanted + 4 && tries < 400; tries++) {
+        const freckle = freckled && this.moles.length >= plain + 4
+        const { o, d } = backRay(rnd)
+        if (freckle && o.y < 0.3) continue
+        const h = this.bvh.cast(o.x, o.y, o.z, d.x, d.y, d.z)
+        if (!h) continue
+        const p = new Vector3().copy(o).addScaledVector(d, h.t)
+        const n = this.normalAt(h, nor, new Vector3())
+        const r = freckle ? 0.008 + rnd() * 0.008 : 0.012 + rnd() * 0.012
+        if (!backOk(p, n, this.towel) || this.pores.some((q) => q.p.distanceTo(p) < q.r * 2 + r + 0.01)) continue
+        this.moles.push({ p, n, r, clay: false, dark: freckle ? 0.10 + rnd() * 0.12 : 0.5 + rnd() * 0.2 })
+      }
+      return
+    }
+    for (let tries = 0; this.moles.length < wanted && tries < 400; tries++) {
+      const freckle = freckled && this.moles.length >= plain
+      const x = freckle ? (rnd() + rnd() - 1) * 0.72 : (0.4 + rnd() * 0.4) * (rnd() < 0.5 ? -1 : 1)
+      const y = freckle ? marks.nose[1] + 0.12 + (rnd() + rnd() - 1) * 0.2 : marks.nose[1] + (rnd() - 0.45) * 1.7
+      const dx = -Math.sin(x)
+      const dz = -Math.cos(x)
+      const h = this.bvh.cast(x - dx * 4, y, nz - 0.35 - dz * 4, dx, 0, dz)
+      if (!h) continue
+      const p = new Vector3(x + dx * (h.t - 4), y, nz - 0.35 + dz * (h.t - 4))
+      const r = freckle ? 0.004 + rnd() * 0.004 : 0.007 + rnd() * 0.007
+      if (hairAt(p.x, p.y, p.z) > -0.12 || Math.hypot((Math.abs(p.x) - eye[0]) / 0.25, (p.y - eye[1]) / 0.13) < 1) continue
+      if (Math.abs(p.x) < 0.36 && p.y < marks.nose[1] - 0.14 && p.y > marks.nose[1] - 0.52) continue
+      if (this.pores.some((q) => q.p.distanceTo(p) < q.r * 2 + r + 0.01)) continue
+      this.moles.push({ p, n: this.normalAt(h, nor, new Vector3()), r, clay: false, dark: freckle ? 0.10 + rnd() * 0.12 : 0.5 + rnd() * 0.2 })
+    }
   }
 
   /** The boss: twice as wide as the biggest of the others, alone on a cheek, the forehead or the chin. */
@@ -419,12 +513,16 @@ export class Spa {
     const plane = new PlaneGeometry(2, 2)
     q.setAttribute('position', plane.getAttribute('position'))
     q.setIndex(plane.index)
-    attrs(q, [['aPos', 4], ['aDir', 4], ['aHole', 3]], n)
+    attrs(q, [['aPos', 4], ['aDir', 4], ['aHole', 3]], n + this.moles.length)
     this.holes = add(q, this.mats.hole, 3)
     this.pores.forEach((p, i) => {
       g.attributes.aDir.setXYZW(i, p.n.x, p.n.y, p.n.z, p.turn)
       q.attributes.aDir.setXYZW(i, p.n.x, p.n.y, p.n.z, 0)
       q.attributes.aPos.setXYZW(i, p.p.x, p.p.y, p.p.z, p.r)
+    })
+    this.moles.forEach((m, k) => {
+      q.attributes.aDir.setXYZW(n + k, m.n.x, m.n.y, m.n.z, 0)
+      q.attributes.aPos.setXYZW(n + k, m.p.x, m.p.y, m.p.z, m.r)
     })
     this.dirty = true
   }
@@ -528,6 +626,8 @@ export class Spa {
       const open = p.s >= 2 ? 1 : 0
       h.aHole.setXYZ(i, open, p.clay ? 0 : 1 - p.shut, p.type === 'sore' ? 1 : p.type === 'hard' && !p.soft ? 2 : 0)
     }
+    const { moles } = this
+    for (let k = 0; k < moles.length; k++) h.aHole.setXYZ(this.pores.length + k, 0, moles[k].clay ? 0 : moles[k].dark, 3)
     if (this.hero) {
       const a = this.hero.geometry.attributes
       for (const [name, size] of HERO) {
@@ -609,8 +709,9 @@ export class Spa {
     const c = Math.cos(th)
     const n = Math.sin(th)
     const f = clay.fly * clay.fly
-    at.addScaledVector(clay.dir, -n * CURL - c * more + f * 5)
-    at.addScaledVector(clay.n, (1 - c) * CURL + n * more + f * 6)
+    at.addScaledVector(clay.dir, -n * CURL - c * more)
+    at.addScaledVector(clay.n, (1 - c) * CURL + n * more)
+    at.addScaledVector(clay.off, f)
     out.copy(clay.n).multiplyScalar(c).addScaledVector(clay.dir, -n)
     return true
   }
@@ -637,7 +738,7 @@ export class Spa {
   // --- tools ------------------------------------------------------------------------------
   setTool(id, level = 0) {
     const t = this.tool
-    if (this.clay.on && !this.clay.peeling && id !== 'clay') this.startPeel(1, 0)
+    if (this.clay.on && !this.clay.peeling && id !== (this.clay.wax ? 'wax' : 'clay')) this.startPeel(1, 0)
     this.stopWork()
     t.id = id
     t.level = level
@@ -680,15 +781,22 @@ export class Spa {
     const { mats } = this
     const changed = hat !== this.style.hat
     const dip = mask.color !== this.style.mask
-    this.style = { mask: mask.color, hat }
-    mats.clay.uniforms.uColor.value.set(mask.color)
-    mats.skin.uniforms.uClay.value.set(mask.color)
-    mats.clay.uniforms.uGlitter.value = mats.skin.uniforms.uGlitter.value = mask.glitter ?? 0
+    this.style = { mask: mask.color, hat, glitter: mask.glitter ?? 0 }
+    this.fillJar()
     _nail.set(nail.color ?? '#ffffff')
     mats.hand.uniforms.uNail.value.set(_nail.r, _nail.g, _nail.b, nail.full ?? 0)
     mats.hand.uniforms.uGlitter.value = nail.glitter ?? 0
     if (changed) this.wearHat()
     if (dip && this.tool.id === 'clay') this.setTool('clay', this.tool.level)
+  }
+
+  /** Mask or wax: what a sheet on the skin looks like. */
+  fillJar() {
+    const { mats, style, clay } = this
+    mats.clay.uniforms.uColor.value.set(clay.wax ? WAX : style.mask)
+    mats.skin.uniforms.uClay.value.set(clay.wax ? WAX : style.mask)
+    mats.clay.uniforms.uGlitter.value = mats.skin.uniforms.uGlitter.value = clay.wax ? 0 : style.glitter
+    mats.clay.uniforms.uWax.value = mats.skin.uniforms.uWax.value = clay.wax ? 1 : 0
   }
 
   wearHat() {
@@ -699,7 +807,8 @@ export class Spa {
       this.hat = null
     }
     const id = this.style.hat
-    if (!id) return
+    // From behind there's a towel round the head.
+    if (!id || this.client.place === 'back') return
     const geo = buildHat(id)
     if (id !== 'crown') {
       // Round the head: what's further from the middle sits lower and further back.
@@ -751,7 +860,8 @@ export class Spa {
   suits(p) {
     const { id } = this.tool
     if (p.type === 'boss') return BOSS[p.step].tool === id
-    if (p.type === 'hard') return p.soft > 0
+    // Wax holds on to hard ones too.
+    if (p.type === 'hard') return p.soft > 0 || id === 'wax'
     return p.type !== 'sore' || id === 'tweezers'
   }
 
@@ -839,13 +949,15 @@ export class Spa {
 
   /** How big tools are drawn: smaller up close, so that they never fill the screen. */
   toolScale() {
-    return clamp(0.3 + this.cam.dist * 0.16, 0.42, 1.15)
+    return clamp(0.3 + this.cam.dist * 0.16, 0.42, 1.15) * this.place.big
   }
 
   startWork(x, y) {
     this.mode = 'tool'
     this.held = 0
     this.pull = 0
+    this.pace = 0
+    this.took = false
     this.idle = 0
     this.last.set(9, 9, 9)
     this.clay.from.set(x, y)
@@ -856,13 +968,17 @@ export class Spa {
   }
 
   grab() {
+    if (!this.hit.on) return
     const near = (this.touch ? 0.032 : 0.02) * this.cam.dist + 0.012
     this.grip = this.nearest(this.hit.p, near, (q) => q.s < 2 && !q.clay)
     if (this.grip >= 0 && !this.suits(this.pores[this.grip])) {
       this.refuse(this.pores[this.grip])
       this.grip = -1
     }
-    if (this.grip >= 0) sound.touch(this.tool.id)
+    if (this.grip >= 0) {
+      this.took = true
+      sound.touch(this.tool.id)
+    }
     this.pull = 0
   }
 
@@ -884,6 +1000,9 @@ export class Spa {
     this.idle = 0
     const moved = this.last.distanceTo(hit.p)
     this.tick -= dt
+    // Pixels a second; what was added since the last frame counts for a moment.
+    this.drift = (this.drift ?? 0) * 0.7 + (this.pace / Math.max(dt, 0.004)) * 0.3
+    this.pace = 0
     const beat = (gap) => {
       if (this.tick > 0) return false
       this.tick = gap * (0.8 + Math.random() * 0.4)
@@ -897,7 +1016,17 @@ export class Spa {
       else this.work(grip, (dt * speed) / workOf(grip.r), true)
       if (beat(0.13)) sound.squish(grip.out)
     } else if (tool.id === 'tweezers') {
-      if (!grip || grip.s >= 2) return
+      if (!grip) {
+        // Reached for from below: they close on the first spot the tips rest on, once each time.
+        if (this.lift() && !this.took && this.drift < 160) {
+          this.grab()
+          const p = this.pointers.values().next().value
+          if (this.grip >= 0 && p) this.clay.from.set(p.x, p.y)
+          this.held = 0
+        }
+        return
+      }
+      if (grip.s >= 2) return
       // As far as the pointer has been pulled away; the plug follows, but only so fast.
       const at = this.pointers.values().next().value
       if (grip === this.boss) return this.pullBoss(grip, at, dt * speed, beat)
@@ -915,7 +1044,7 @@ export class Spa {
     } else if (tool.id === 'fingers') {
       if (!grip || grip.s >= 2) return this.grab()
       const push = clamp(this.held * 4, 0, 1)
-      const wide = 0.1 * REACH[tool.level]
+      const wide = 0.1 * REACH[tool.level] * this.place.big
       for (const q of pores) {
         const d = q.p.distanceTo(grip.p)
         if (q === this.boss) {
@@ -925,7 +1054,7 @@ export class Spa {
       if (beat(0.11)) sound.squish(grip.out)
     } else if (tool.id === 'vacuum') {
       if (this.empty > 0) return
-      const wide = 0.075 * REACH[tool.level]
+      const wide = 0.075 * REACH[tool.level] * this.place.big
       for (const q of pores) {
         const d = q.p.distanceTo(hit.p)
         if (q.s === 2 && d < wide * 2) {
@@ -969,9 +1098,10 @@ export class Spa {
           this.emit('wipe')
         }
       }
-    } else if (tool.id === 'clay') {
-      if (this.clay.on && this.clay.since > 1.5) return this.pullClay()
-      if (moved > 0.03) this.spreadClay(0.15 * reach)
+    } else if (tool.id === 'clay' || tool.id === 'wax') {
+      const { clay } = this
+      if (clay.on && (clay.peeling || clay.since > SETS(clay.wax))) return this.pullClay()
+      if (moved > 0.03 && hit.on) this.spreadClay((tool.id === 'wax' ? 0.12 : 0.15) * reach)
     } else if (moved > 0.03) {
       const gel = tool.id === 'gel'
       const wide = 0.17 * reach
@@ -996,7 +1126,7 @@ export class Spa {
       return
     }
     // Brushes measure from their last dab, the others from the last frame.
-    if (tool.id !== 'clay' && tool.id !== 'gel' && tool.id !== 'cream') this.last.copy(hit.p)
+    if (!spreads(tool.id)) this.last.copy(hit.p)
   }
 
   /** Gel on a hard one makes it an ordinary one; the boss takes a good few strokes. */
@@ -1033,9 +1163,19 @@ export class Spa {
   spreadClay(wide) {
     const { clay, hit } = this
     this.last.copy(hit.p)
-    // One jar's worth: more than a whole face takes.
-    if (clay.dabs.length >= 500) return
-    clay.on = true
+    // One jar's worth: more than a whole face takes. Wax comes in strips.
+    const wax = clay.on ? clay.wax : this.tool.id === 'wax'
+    if (clay.dabs.length >= (wax ? STRIP[this.tool.level] * 2 : 500)) {
+      if (wax && !clay.told) this.emit('strip')
+      clay.told = true
+      return
+    }
+    if (!clay.on) {
+      clay.on = true
+      clay.told = false
+      clay.wax = wax
+      this.fillJar()
+    }
     clay.since = 0
     const k = clay.dabs.length
     clay.dabs.push(this.spots[k].copy(hit.p), this.spots[k + 1].copy(hit.n))
@@ -1047,6 +1187,7 @@ export class Spa {
         this.dirty = true
       }
     }
+    for (const m of this.moles) if (m.p.distanceTo(hit.p) < wide * 0.85) m.clay = this.dirty = true
   }
 
   startPeel(sx, sy) {
@@ -1054,6 +1195,8 @@ export class Spa {
     _x.setFromMatrixColumn(this.camera.matrixWorld, 0)
     _y.setFromMatrixColumn(this.camera.matrixWorld, 1)
     clay.dir.copy(_x).multiplyScalar(sx).addScaledVector(_y, sy)
+    // Out over the edge of the screen: towards the camera it would fill the whole view.
+    clay.off.copy(clay.dir).multiplyScalar(9)
     clay.n.set(0, 0, 0)
     clay.mid.set(0, 0, 0)
     const n = clay.dabs.length / 2
@@ -1062,6 +1205,7 @@ export class Spa {
       clay.n.add(clay.dabs[i * 2 + 1])
     }
     clay.n.normalize()
+    clay.off.addScaledVector(clay.n, 1.2)
     clay.dir.addScaledVector(clay.n, -clay.dir.dot(clay.n)).normalize()
     _x.crossVectors(clay.dir, clay.n).normalize()
     const pad = clay.wide
@@ -1104,26 +1248,28 @@ export class Spa {
     const was = clay.since
     clay.since += dt
     if (!clay.peeling) {
-      if (was <= 1.5 && clay.since > 1.5) this.emit('dry')
+      const at = SETS(clay.wax)
+      if (was <= at && clay.since > at) this.emit('dry', { wax: clay.wax })
       return
     }
     const goal = clay.letGo ? clay.max + 0.01 : (clay.want ?? clay.front)
     const next = Math.min(goal, clay.front + dt * (clay.max - clay.min) * 1.5)
     if (next > clay.front && this.tick <= 0) {
       this.tick = 0.06
-      sound.peel()
+      sound.peel(clay.wax)
     }
     this.tick -= dt
     clay.front = next
     this.mats.skin.uniforms.uPeel.value.set(clay.dir.x, clay.dir.y, clay.dir.z, clay.front)
     const strong = 0.022 + this.tool.level * 0.008
+    for (const m of this.moles) if (m.clay && m.p.dot(clay.dir) <= clay.front) m.clay = false
     for (const q of this.pores) {
       if (!q.clay || q.p.dot(clay.dir) > clay.front) continue
       q.clay = false
       this.dirty = true
-      // The biggest ones only come half way, and it does nothing for the difficult ones.
-      if (!this.suits(q)) continue
-      this.work(q, q.r < strong ? 1 : 0.6, false)
+      // The biggest ones only come half way out of a mask, and it does nothing for the difficult ones.
+      if (q.type === 'boss' || q.type === 'sore' || (q.type === 'hard' && !q.soft && !clay.wax)) continue
+      this.work(q, clay.wax || q.r < strong ? 1 : 0.6, false)
       if (q.s !== 3) continue
       q.ride = true
       q.rd = q.p.dot(clay.dir)
@@ -1144,6 +1290,7 @@ export class Spa {
       clay.want = undefined
       clay.dabs.length = 0
       for (const q of this.pores) q.clay = false
+      for (const m of this.moles) m.clay = false
       this.flap.visible = false
       this.paint.wane(0, 0, 0, 1)
       this.afterPaint = () => this.mats.skin.uniforms.uPeel.value.set(0, 1, 0, -99)
@@ -1172,8 +1319,16 @@ export class Spa {
         return
       }
       if (this.pointers.size > 2) return
-      this.aim(p.x, p.y)
-      if (this.hit.on && !this.orbitOnly && e.button === 0) this.startWork(p.x, p.y)
+      const up = this.lift()
+      this.aim(p.x, p.y - up)
+      let face = this.hit.on
+      if (!face && up) {
+        // The tool is past the edge, but the finger is on the face: still at work, not turning.
+        this.aim(p.x, p.y)
+        face = this.hit.on
+        this.hit.on = false
+      }
+      if (face && !this.orbitOnly && e.button === 0) this.startWork(p.x, p.y)
       else this.mode = 'orbit'
     })
     on('pointermove', (e) => {
@@ -1194,7 +1349,10 @@ export class Spa {
       p.x = x
       p.y = y
       if (this.mode === 'orbit') this.turn(-dx * 0.006, dy * 0.005)
-      else if (this.mode === 'tool') this.aim(x, y)
+      else if (this.mode === 'tool') {
+        this.pace += Math.hypot(dx, dy)
+        this.aim(x, y - this.lift())
+      }
       else if (this.mode === 'pinch' && this.pointers.size >= 2) this.movePinch(el)
     })
     const up = (e) => {
@@ -1228,6 +1386,11 @@ export class Spa {
     }
     this.pinch = now
     void el
+  }
+
+  /** How far above the finger the tool works, in pixels: past the fingertip, so nothing is hidden. */
+  lift() {
+    return this.touch && this.above ? clamp(this.element.clientHeight * 0.2, 62, 86) : 0
   }
 
   /** Where on the face the pointer is. */
@@ -1268,17 +1431,28 @@ export class Spa {
     return this.element.clientHeight < 420
   }
   farthest() {
-    // The whole head, across a phone held upright too.
-    return Math.max(6.7, 5.2 / Math.max(this.camera.aspect, 0.3)) * (this.style.hat && this.camera.aspect > 1 ? (this.isShort() ? 1.26 : 1.12) : 1)
+    // All of it, across a phone held upright too.
+    return this.place.far(this.camera.aspect) * (this.hat && this.place === PLACES.face && this.camera.aspect > 1 ? (this.isShort() ? 1.26 : 1.12) : 1)
+  }
+  /** The ear that needs it most: -1 or 1, as its x. */
+  earToDo() {
+    const does = TOOL[this.tool.id].does
+    let left = 0
+    for (const q of this.pores) {
+      const open = does === 'extract' ? q.s < 2 : does === 'tidy' ? q.s === 2 : does === 'soothe' ? !q.calm : !q.heal
+      if (open) left += q.p.x < 0 ? -1.01 : 1
+    }
+    return left > 0 ? 1 : -1
   }
   home(now) {
     const c = this.cam
-    c.to.yaw = Math.round(c.to.yaw / TAU) * TAU
+    const at = this.ear ? this.earToDo() * 1.38 : 0
+    c.to.yaw = at + Math.round((c.to.yaw - at) / TAU) * TAU
     c.to.pitch = 0
     c.to.dist = this.farthest()
-    c.toAt.copy(HOME)
+    c.toAt.copy(this.place.home)
     // Room for what's on the headband, under the menus at the top.
-    if (this.style.hat) c.toAt.y += this.isShort() ? 0.62 : 0.24
+    if (this.hat && !this.ear) c.toAt.y += this.isShort() ? 0.62 : 0.24
     if (now) {
       c.yaw = c.to.yaw + 0.5
       c.pitch = 0.12
@@ -1288,7 +1462,7 @@ export class Spa {
   }
   turn(yaw, pitch) {
     const { to } = this.cam
-    to.yaw += yaw
+    to.yaw = clamp(to.yaw + yaw, -this.place.yaw, this.place.yaw)
     to.pitch = clamp(to.pitch + pitch, -0.75, 0.9)
   }
   zoom(k, toPointer) {
@@ -1304,7 +1478,7 @@ export class Spa {
         const h = this.bvh.cast(this.camera.position.x, this.camera.position.y, this.camera.position.z, ...this.camera.getWorldDirection(_a).toArray())
         if (h) c.toAt.lerp(_b.copy(this.camera.position).addScaledVector(_a, h.t), 1 - f)
       }
-    } else if (f > 1) c.toAt.lerp(HOME, clamp((c.to.dist - old) / Math.max(far - old, 0.01), 0, 1))
+    } else if (f > 1) c.toAt.lerp(this.place.home, clamp((c.to.dist - old) / Math.max(far - old, 0.01), 0, 1))
   }
 
   /** What still needs doing, and by which kind of tool. */
@@ -1349,9 +1523,9 @@ export class Spa {
     }
     cam.toAt.copy(best.p)
     const yaw = Math.atan2(best.n.x, best.n.z) * 0.85
-    cam.to.yaw = yaw + Math.round((cam.yaw - yaw) / TAU) * TAU
+    cam.to.yaw = clamp(yaw + Math.round((cam.yaw - yaw) / TAU) * TAU, -this.place.yaw, this.place.yaw)
     cam.to.pitch = clamp(Math.asin(best.n.y) * 0.6, -0.5, 0.5)
-    cam.to.dist = Math.min(cam.to.dist, 1.9 * Math.max(1, 0.75 / this.camera.aspect))
+    cam.to.dist = Math.min(cam.to.dist, this.place.near * Math.max(1, 0.75 / this.camera.aspect))
     this.target = best.i
     return true
   }
@@ -1419,7 +1593,7 @@ export class Spa {
         if (this.mode === 'tool' && this.tool.id === 'vacuum') sound.suck(true)
       }
     }
-    if (this.mode === 'tool') this.use(dt)
+    if (this.mode === 'tool' && (this.hit.on || this.grip >= 0 || this.clay.on)) this.use(dt)
     this.stepClay(dt)
     if (this.tray) this.stepTray(dt)
     else this.stepPlugs(dt)
@@ -1454,7 +1628,7 @@ export class Spa {
   /** Brushes, cloth and blade hiss as fast as they glide. */
   stepSound() {
     const id = this.tool.id
-    const glides = this.mode === 'tool' && this.hit.on && (id === 'cloth' || id === 'gel' || id === 'cream' || id === 'spatula' || (id === 'clay' && !this.clay.peeling))
+    const glides = this.mode === 'tool' && this.hit.on && (id === 'cloth' || id === 'gel' || id === 'cream' || id === 'spatula' || ((id === 'clay' || id === 'wax') && !this.clay.peeling))
     const fast = glides ? clamp(this.heard.distanceTo(this.hit.p) * 14, 0, 1) : 0
     this.heard.copy(this.hit.p)
     this.speed += (fast - this.speed) * 0.25
@@ -1501,6 +1675,8 @@ export class Spa {
     const working = this.mode === 'tool'
     const grip = this.grip >= 0 ? this.pores[this.grip] : null
     if (this.tray) return
+    const { uCastA, uCastB } = shade
+    for (const c of uCastB.value) c.w = 0
     const show = hit.on && !this.clay.peeling && !this.orbitOnly && this.mode !== 'orbit' && this.mode !== 'pinch'
     const id = tool.id
     // Snapped to what it's working on; tweezers stay with the hand, except on the boss: they hold its end.
@@ -1548,6 +1724,16 @@ export class Spa {
         m.quaternion.setFromRotationMatrix(_m)
         m.scale.set(side * big, big, big)
         m.position.copy(tool.p).addScaledVector(_x, -side * gap).addScaledVector(tool.n, 0.05 * big - this.squeeze * 0.012)
+        // Its shadow: the finger, and the back of the hand.
+        const strong = clamp(tool.show * 1.4 - 0.4, 0, 1)
+        _d.copy(m.position).addScaledVector(_b, -0.05 * big)
+        uCastA.value[i].set(_d.x, _d.y, _d.z, 0.085 * big)
+        _d.addScaledVector(_b, -0.62 * big)
+        uCastB.value[i].set(_d.x, _d.y, _d.z, strong)
+        _d.addScaledVector(_b, -0.25 * big).addScaledVector(_a, -side * 0.12 * big)
+        uCastA.value[i + 2].set(_d.x, _d.y, _d.z, 0.3 * big)
+        _d.addScaledVector(_b, -0.5 * big)
+        uCastB.value[i + 2].set(_d.x, _d.y, _d.z, strong)
         const d = i ? d2 : d0
         d.set(tool.p.x - _x.x * side * gap, tool.p.y - _x.y * side * gap, tool.p.z - _x.z * side * gap, 0.085)
         ;(i ? p2 : p0).copy(tool.n).multiplyScalar(-0.03 * this.squeeze).addScaledVector(_x, side * 0.022 * this.squeeze)
@@ -1582,8 +1768,10 @@ export class Spa {
     } else {
       // Handle down to the right and towards us, the working side facing the skin.
       const lean = id === 'vacuum' ? 0.55 : 0.3
-      _b.copy(_x).multiplyScalar(0.62).addScaledVector(_y, -0.74).addScaledVector(_z, lean).normalize()
-      if (id === 'gel' || id === 'cream' || id === 'clay') _b.addScaledVector(tool.n, 0.55 + (working ? Math.sin(this.time * 12) * 0.05 : 0)).normalize()
+      // Above a finger, the handle comes straight down to it: you hold the end.
+      const up = this.lift() > 0
+      _b.copy(_x).multiplyScalar(up ? 0.08 : 0.62).addScaledVector(_y, up ? -0.93 : -0.74).addScaledVector(_z, lean).normalize()
+      if (spreads(id)) _b.addScaledVector(tool.n, 0.55 + (working ? Math.sin(this.time * 12) * 0.05 : 0)).normalize()
       _c.copy(tool.n).addScaledVector(_b, -tool.n.dot(_b)).normalize()
     }
     _a.crossVectors(_b, _c)
@@ -1593,6 +1781,12 @@ export class Spa {
     const small = id === 'loop' && grip ? clamp(grip.r / 0.03, 0.75, 1.15) : 1
     m.scale.setScalar(s * small)
     m.position.copy(tool.p).addScaledVector(tool.n, id === 'cloth' ? 0.03 : working ? 0.008 : 0.05)
+    const thick = THICK[id] * s
+    const flat = id === 'cloth'
+    _d.copy(m.position).addScaledVector(_b, flat ? 0 : thick).addScaledVector(tool.n, thick * 0.5)
+    uCastA.value[0].set(_d.x, _d.y, _d.z, thick)
+    _d.addScaledVector(_b, flat ? 0.01 : 1.1 * s)
+    uCastB.value[0].set(_d.x, _d.y, _d.z, clamp(tool.show * 1.4 - 0.4, 0, 1))
   }
 
   dispose() {

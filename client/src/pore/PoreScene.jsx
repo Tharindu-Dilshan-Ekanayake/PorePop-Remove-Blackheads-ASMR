@@ -22,6 +22,7 @@ function hand(spa, s) {
   spa.showTray(s.tray)
   spa.setHandTone(TONES.find((t) => t.id === s.handTone) ?? TONES[1])
   spa.orbitOnly = s.orbit
+  spa.above = s.above
   spa.locked = Boolean(s.panel || (s.rush && s.rush.phase !== 'go'))
   spa.rush = Boolean(s.rush)
   spa.stir()
@@ -73,7 +74,7 @@ function openView(box, onLost) {
   }
   hand(spa, useSpa.getState())
   const offStore = useSpa.subscribe((s, was) => {
-    if (s.tool !== was.tool || s.owned !== was.owned || s.orbit !== was.orbit || s.panel !== was.panel || s.handTone !== was.handTone || s.look !== was.look || s.tray !== was.tray || s.rush?.phase !== was.rush?.phase) {
+    if (s.tool !== was.tool || s.owned !== was.owned || s.orbit !== was.orbit || s.panel !== was.panel || s.handTone !== was.handTone || s.look !== was.look || s.tray !== was.tray || s.above !== was.above || s.rush?.phase !== was.rush?.phase) {
       hand(spa, s)
       takePics(s)
     }

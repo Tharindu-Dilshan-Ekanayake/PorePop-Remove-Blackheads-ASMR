@@ -43,6 +43,28 @@ export async function loadHead(name) {
   return { geo, marks: head.meta.marks, ring: shape.ring }
 }
 
+/** Someone from behind, and the towels round them; `uv` is where each point lies in the paint. */
+export async function loadBack(sex) {
+  const f = await load(`back-${sex}`)
+  const geo = new BufferGeometry()
+  const pos = unpack(f)
+  const n = pos.length / 3
+  attr(geo, 'position', pos, 3, false)
+  attr(geo, 'normal', f.nor, 3)
+  attr(geo, 'aLamp', f.lamp, 1)
+  attr(geo, 'aSky', f.sky, 1)
+  // No lips and no hair here.
+  attr(geo, 'aRing', new Uint8Array(n).fill(255), 1)
+  attr(geo, 'aScalp', new Uint8Array(n), 1)
+  geo.setIndex(new BufferAttribute(f.index, 1))
+  const cloth = new BufferGeometry()
+  attr(cloth, 'position', unpack({ pos: f.clothPos, meta: f.meta }), 3, false)
+  attr(cloth, 'normal', f.clothNor, 3)
+  attr(cloth, 'aSky', f.clothSky, 1)
+  cloth.setIndex(new BufferAttribute(f.clothIndex, 1))
+  return { geo, cloth, towel: f.meta.towel }
+}
+
 export async function loadShirt() {
   const f = await load('shirt')
   const geo = new BufferGeometry()

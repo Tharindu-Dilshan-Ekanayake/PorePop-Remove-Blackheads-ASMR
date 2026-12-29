@@ -85,6 +85,7 @@
 .po-boss .now { background: #ffe9b8; border-color: var(--edge); }
 .po-boss .past { background: #dff1ea; color: #3f8f7c; }
 .po-boss i { position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 4px; background: #4fb39a; }
+.po-soon { display: flex; align-items: center; gap: 6px; width: max-content; margin: 8px auto 0; padding: 3px 14px 3px 10px; border-radius: 16px; background: var(--cream); border: 2px solid var(--edge); font-size: 13.5px; }
 .po-found { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 2px 14px 2px 6px; border-radius: 16px; background: var(--cream); border: 2px solid var(--edge); font-size: 13.5px; pointer-events: auto; }
 
 .po-corner { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); display: flex; gap: 8px; }
@@ -93,7 +94,7 @@
 
 .po-rail { position: absolute; right: calc(8px + env(safe-area-inset-right)); top: 64px; bottom: 66px; width: 72px; display: flex; flex-direction: column; justify-content: safe center; gap: 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto; padding: 4px 0; }
 .po-rail::-webkit-scrollbar { display: none; }
-.po-tool { position: relative; flex: none; display: grid; place-items: center; width: 62px; height: 60px; margin: 0 auto; border-radius: 18px; background: none; border: 2px solid transparent; transition: transform 0.12s; }
+.po-tool { position: relative; flex: none; display: grid; place-items: center; width: 60px; height: 57px; margin: 0 auto; border-radius: 18px; background: none; border: 2px solid transparent; transition: transform 0.12s; }
 .po-tool.on { background: var(--cream); border-color: var(--edge); transform: scale(1.1); }
 .po-tool.off { opacity: 0.8; }
 .po-pic { display: block; pointer-events: none; }
@@ -127,6 +128,9 @@
 @keyframes po-press { 0%, 100% { transform: translate(12px, 20px) scale(1.12); } 25%, 80% { transform: none; } }
 @keyframes po-pull { 0% { transform: translate(10px, 16px) scale(1.12); } 20%, 30% { transform: none; } 85%, 100% { transform: translate(64px, -38px); } }
 @keyframes po-rub { from { transform: translate(-34px, 4px); } to { transform: translate(34px, -4px); } }
+/* A finger at work: only the face, the client's card and the tools stay. */
+.po-left, .po-zoom, .po-turn, .po-foot { transition: opacity 0.2s; }
+.working .po-left, .working .po-zoom, .working .po-turn, .working .po-foot { opacity: 0; transition: opacity 0.25s 0.2s; }
 .po-round.hint { animation: po-pulse 0.7s ease-in-out infinite alternate; }
 .po-tool.later { opacity: 0.35; }
 .po-gain { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 3px; opacity: 0; font-size: 16px; will-change: transform, opacity; }
@@ -266,6 +270,7 @@
   .po-boss { margin-top: 3px; }
   .po-boss span { height: 25px; }
   .po-boss .po-pic { width: 20px; height: 20px; }
+  .po-soon { margin-top: 2px; font-size: 12px; padding: 0 11px 0 7px; }
   .po-found { margin-top: 2px; font-size: 12px; padding: 0 11px 0 4px; }
   .po-found svg { width: 26px; height: 26px; }
   .po-grid b { font-size: 11.5px; }
@@ -311,7 +316,7 @@
   .po-rail { left: 6px; right: 6px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; flex-direction: row; justify-content: center; gap: 0; overflow: visible; padding: 3px; border-radius: 22px; background: var(--cream); border: 2px solid var(--edge); }
   .po-tool { flex: 1 1 0; min-width: 0; max-width: 64px; width: auto; height: 52px; margin: 0; border-radius: 16px; }
   .po-tool.on { transform: none; background: #ffd9ca; }
-  .po-tool .po-pic { width: 46px; height: 46px; }
+  .po-tool .po-pic { width: min(46px, 112%); height: auto; }
   /* Only the next tool to buy: the others wait in the shop. */
   .po-tool.off ~ .po-tool.off { display: none; }
   .po-left { left: 10px; top: auto; bottom: calc(78px + env(safe-area-inset-bottom)); flex-direction: row; gap: 7px; transform: none; }

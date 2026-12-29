@@ -274,7 +274,7 @@ const LOUD = [
   [1, 'Full'],
 ]
 function Settings() {
-  const { handTone, volume, airVolume, result, guide } = useSpa()
+  const { handTone, volume, airVolume, result, guide, touch, above } = useSpa()
   const setVolumes = useSpa((s) => s.setVolumes)
   const { level, setLevel } = useQuality()
   return (
@@ -309,6 +309,18 @@ function Settings() {
           ))}
         </div>
       </div>
+      {touch && (
+        <div className="po-row">
+          Tools
+          <div className="po-pick">
+            {[[true, 'Above my finger'], [false, 'Under it']].map(([v, name]) => (
+              <button key={name} className={above === v ? 'on' : ''} onClick={() => useSpa.setState({ above: v })}>
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="po-row">
         Your hands
         <div className="po-pick">

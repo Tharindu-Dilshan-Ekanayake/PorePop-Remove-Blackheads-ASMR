@@ -1,8 +1,8 @@
 /**
- * Makes client/public/face/*: the six heads, the shirt and the hand, out of MakeHuman's base
+ * Makes client/public/face/*: the six heads, two backs, the shirt and the hand, out of MakeHuman's base
  * mesh and face shapes (CC0, github.com/makehumancommunity/makehuman).
  *
- *   node scripts/build-face.mjs <folder with base.obj and t/*.target> [variant|parts|shape]
+ *   node scripts/build-face.mjs <folder with base.obj and t/*.target> [variant|back-female|back-male|parts|shape]
  *
  * Without a third argument it starts every part side by side. Units are decimetres, with the
  * origin in the middle of the head. Shading that never changes (soft shadow of the lamp, and how
@@ -222,7 +222,7 @@ function write(name, meta, arrays) {
   console.log(name, fs.statSync(path.join(OUT, `${name}.bin`)).size, 'bytes')
 }
 const SCALE = 4.5
-const packPos = (pos) => Int16Array.from(pos, (x) => Math.round(clamp(x / SCALE, -1, 1) * 32767))
+const packPos = (pos, scale = SCALE) => Int16Array.from(pos, (x) => Math.round(clamp(x / scale, -1, 1) * 32767))
 const packNor = (nor) => Int8Array.from(nor.flat(), (x) => Math.round(x * 127))
 const u8 = (a) => Uint8Array.from(a, (x) => Math.round(clamp(x) * 255))
 
@@ -505,14 +505,181 @@ function buildHand(base) {
   }
 }
 
+// --- the back --------------------------------------------------------------------------
+/** Where the bare back ends: under it, and over the head, there are towels. */
+const TOWEL = -1.05
+const TURBAN = 2.02
+/** Keeps only the triangles `test` likes, and the vertices they use. */
+function pick(mesh, test) {
+  const to = new Map()
+  const index = []
+  for (let i = 0; i < mesh.index.length; i += 3) {
+    const t = mesh.index.slice(i, i + 3)
+    if (test(t)) for (const v of t) index.push(to.get(v) ?? to.set(v, to.size).get(v))
+  }
+  const ids = [...to.keys()]
+  return { index, nor: ids.map((i) => mesh.nor[i]), pos: Float32Array.from(ids.flatMap((i) => [...mesh.pos.slice(i * 3, i * 3 + 3)])) }
+}
+/** A closed band of points, `at(i, j)`, into {pos, nor, index}; its outside is on the right going up. */
+function tube(nu, nv, at) {
+  const pos = []
+  const nor = []
+  const index = []
+  const P = Array.from({ length: nu }, (_, i) => Array.from({ length: nv + 1 }, (_, j) => at(i, j)))
+  for (let i = 0; i <= nu; i++) {
+    for (let j = 0; j <= nv; j++) {
+      const du = sub(P[(i + 1) % nu][j], P[(i + nu - 1) % nu][j])
+      const dv = sub(P[i % nu][Math.min(nv, j + 1)], P[i % nu][Math.max(0, j - 1)])
+      pos.push(...P[i % nu][j])
+      nor.push(norm(cross(du, dv)))
+      if (i < nu && j < nv) {
+        const q = i * (nv + 1) + j
+        index.push(q, q + nv + 1, q + 1, q + 1, q + nv + 1, q + nv + 2)
+      }
+    }
+  }
+  return { pos, nor, index }
+}
+
+/**
+ * Someone from behind, arms down, a towel round them and one on their head: the back looks along +z
+ * like the faces do, so lamp, camera and tools work the same. What can't be seen from behind is left out.
+ */
+function buildBack(sex) {
+  const base = readBase()
+  applyTarget(base.v, `caucasian-${sex}`)
+  const joint = (n) => center(base.v, base.g[`joint-${n}`])
+  const neck = joint('neck')
+  const S = joint('l-shoulder')
+  const E = joint('l-elbow')
+  const H = joint('l-hand')
+  const along = norm(sub(E, S))
+  const near = (p, a, b) => {
+    const d = sub(b, a)
+    return Math.hypot(...sub(p, add(a, d, clamp(dot(sub(p, a), d) / dot(d, d)))))
+  }
+  /** 1 on the arm, 0 on the body. */
+  const armOf = (q) => {
+    const p = [Math.abs(q[0]), q[1], q[2]]
+    const far = Math.min(near(p, S, E), near(p, E, H))
+    return smooth(-0.3, 0.55, dot(sub(p, S), along)) * smooth(1.0, 0.62, far)
+  }
+  const DOWN = Math.PI / 2 - 0.2 - Math.atan2(S[1] - E[1], E[0] - S[0])
+  const arm = base.v.map(armOf)
+  const P = base.v.map((p, i) => {
+    const side = p[0] < 0 ? -1 : 1
+    const a = -DOWN * arm[i]
+    const x = p[0] * side - S[0]
+    const y = p[1] - S[1]
+    const q = [S[0] + x * Math.cos(a) - y * Math.sin(a), S[1] + x * Math.sin(a) + y * Math.cos(a), p[2]]
+    // Turned round, the neck a hand's breadth above the middle.
+    return [-q[0] * side, q[1] - neck[1] + 1.3, neck[2] - q[2] + 0.1, arm[i]]
+  })
+  const faces = base.g.body.filter((f) => f.every((c) => P[c[0]][1] > -2.6 && dot(sub(base.v[c[0]].map((x, k) => (k ? x : Math.abs(x))), H), norm(sub(H, E))) < 0))
+  const used = new Set(faces.flat().map((c) => c[0]))
+  P.forEach((p, i) => used.has(i) || p.fill(0))
+  const fine = subdivide(P, base.vt, faces)
+  // The base mesh's back is plain: the furrow of the spine with its knobs, and the shoulder blades' inner edges.
+  const deep = sex === 'male' ? 1.15 : 0.9
+  for (const p of fine.P) {
+    if (p[2] < 0 || p[3] > 0.5 || p[1] > 1.7) continue
+    const x = Math.abs(p[0])
+    const y = p[1]
+    const spine = Math.exp(-((x / 0.17) ** 2)) * smooth(1.25, 0.5, y)
+    const knob = Math.exp(-((x / 0.09) ** 2)) * (0.012 * (0.5 + 0.5 * Math.cos(y * 15)) + 0.05 * Math.exp(-(((y - 1.0) / 0.13) ** 2)))
+    const beside = Math.exp(-(((x - 0.33) / 0.17) ** 2)) * smooth(0.9, 0.0, y)
+    const edge = 0.72 + (y - 0.1) * -0.16
+    const blade = Math.exp(-(((x - edge - 0.16) / 0.24) ** 2)) * Math.exp(-(((y + 0.02) / 0.5) ** 2))
+    const under = Math.exp(-(((x - edge + 0.12) / 0.11) ** 2)) * Math.exp(-(((y + 0.05) / 0.45) ** 2))
+    p[2] += deep * (-0.075 * spine + knob + 0.028 * beside + 0.065 * blade - 0.028 * under)
+  }
+  const full = flatten(fine)
+  const own = full.of.map((i) => full.P[i][3])
+  const tri = (keep) => {
+    const index = []
+    for (let i = 0; i < full.index.length; i += 3) if (keep(full.index.slice(i, i + 3))) index.push(...full.index.slice(i, i + 3))
+    return index
+  }
+
+  // The towels: as far out as the body is, in every direction, then smoothed.
+  const trunk = new Bvh(full.pos, tri((t) => t.every((i) => own[i] < 0.3)))
+  const N = 96
+  const ring = (y, cz, most, times) => {
+    let r = Array.from({ length: N }, (_, i) => {
+      const a = (i / N) * Math.PI * 2
+      const h = trunk.cast(Math.sin(a) * 4, y, cz + Math.cos(a) * 4, -Math.sin(a), 0, -Math.cos(a))
+      return h ? Math.min(4 - h.t, most) : 0.3
+    })
+    // Never inside the body: only hollows are filled.
+    for (let t = 0; t < times; t++) r = r.map((x, i) => Math.max(x, (r[(i + 1) % N] + r[(i + N - 1) % N]) / 2))
+    return r
+  }
+  const cz = -0.1
+  const LOW = 15
+  const rows = Array.from({ length: LOW }, (_, j) => ring(Math.max(-2.5, TOWEL - j * 0.17), cz, 2.6, 40))
+  const wrap = tube(N, LOW + 3, (i, k) => {
+    // From the bottom up; the last steps roll over the edge and in.
+    const j = LOW - 1 - k
+    const a = (i / N) * Math.PI * 2
+    const row = rows[Math.max(0, j)]
+    const fold = 0.014 * Math.sin(a * 23 + Math.max(j, 0) * 0.35) + 0.01 * Math.sin(a * 41 - j * 0.2)
+    const [out, up] = j > 0 ? [0.1 + fold * Math.min(1, j / 3), 0] : [[0.13, 0], [0.13, 0.06], [0.09, 0.1], [0.04, 0.1], [-0.02, 0.04]][-j]
+    const r = row[i] + out + Math.max(0, j - 4) * 0.035
+    const dip = 0.05 * Math.cos(a)
+    const y = j > 0 ? TOWEL - j * (j > 8 ? 0.42 : 0.17) : TOWEL + up
+    return [Math.sin(a) * r, y - dip, cz + Math.cos(a) * r]
+  })
+  // The turban: round the head, wound upwards, a twist on top.
+  const top = trunk.cast(0, 9, -0.55, 0, -1, 0)
+  const crown = top ? 9 - top.t : 3.6
+  const M = 22
+  const head = [0, (TURBAN + crown) / 2, -0.5]
+  const turban = tube(N, M, (i, j) => {
+    const a = (i / N) * Math.PI * 2
+    const b = -0.62 + (j / M) * (Math.PI / 2 + 0.62)
+    const d = [Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)]
+    const h = trunk.cast(head[0] + d[0] * 5, head[1] + d[1] * 5, head[2] + d[2] * 5, -d[0], -d[1], -d[2])
+    const r = Math.max(h ? 5 - h.t : 0.8, 0.8)
+    const wound = Math.pow(Math.abs(Math.sin(a * 1.5 + b * 4.2)), 0.55)
+    const k = r + (j < 1 ? 0.02 : 0.13) + wound * 0.1 * Math.min(1, j / 3) + smooth(1.0, 1.5, b) * 0.12
+    return add(head, d, k)
+  })
+  for (let t = 0; t < 2; t++) {
+    const old = turban.pos.slice()
+    const w = M + 1
+    for (let i = 0; i <= N; i++) for (let j = 1; j < M; j++) for (let c = 0; c < 3; c++) {
+      const at = (x, y) => old[(((x + N) % N) * w + y) * 3 + c]
+      turban.pos[(i * w + j) * 3 + c] = (at(i, j) * 2 + at(i + 1, j) + at(i - 1, j) + at(i, j + 1) + at(i, j - 1)) / 6
+    }
+  }
+  const nw = wrap.pos.length / 3
+  const cloth = { pos: Float32Array.from([...wrap.pos, ...turban.pos]), nor: [...wrap.nor, ...turban.nor], index: [...wrap.index, ...turban.index.map((i) => i + nw)] }
+
+  const y = (i) => full.pos[i * 3 + 1]
+  const skin = pick(full, (t) => t.some((i) => full.nor[i][2] > -0.72) && t.some((i) => (own[i] > 0.4 || y(i) > TOWEL - 0.12) && y(i) < TURBAN + 0.35))
+  const seen = pick(cloth, (t) => t.some((i) => cloth.nor[i][2] > -0.72))
+  const n = full.pos.length / 3
+  const all = { pos: Float32Array.from([...full.pos, ...cloth.pos]), index: [...full.index, ...cloth.index.map((i) => i + n)] }
+  const a = bake(skin, all, 56)
+  const b = bake(seen, all, 40)
+  console.log(`back-${sex}`, 'triangles', skin.index.length / 3, '+', seen.index.length / 3, 'vertices', skin.pos.length / 3)
+  write(`back-${sex}`, { scale: 8, towel: TOWEL }, {
+    index: Uint16Array.from(skin.index), pos: packPos(skin.pos, 8), nor: packNor(skin.nor), lamp: u8(a.lamp), sky: u8(a.sky),
+    clothIndex: Uint16Array.from(seen.index), clothPos: packPos(seen.pos, 8), clothNor: packNor(seen.nor),
+    // Cloth has one soft light: the lamp's own shadow goes in with the sky's.
+    clothSky: u8(b.sky.map((x, i) => x * (0.62 + 0.38 * b.lamp[i]))),
+  })
+}
+
 // --- go --------------------------------------------------------------------------------
 if (!src) throw new Error('usage: node scripts/build-face.mjs <source folder> [part]')
 if (only === 'shape') buildShape()
 else if (only === 'parts') buildParts()
+else if (only?.startsWith('back-')) buildBack(only.slice(5))
 else if (only) buildHead(only)
 else {
   // Side by side, three at a time.
-  const jobs = [...VARIANTS, 'shape', 'parts']
+  const jobs = [...VARIANTS, ...SEXES.map((s) => `back-${s}`), 'shape', 'parts']
   const next = () => {
     const job = jobs.shift()
     if (job) spawn(process.execPath, [fileURLToPath(import.meta.url), src, job], { stdio: 'inherit' }).on('exit', (c) => (c ? process.exit(c) : next()))

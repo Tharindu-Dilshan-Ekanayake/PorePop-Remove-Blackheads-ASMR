@@ -13,6 +13,7 @@ export const TOOLS = [
   { id: 'fingers', name: 'Fingers', does: 'extract', price: 0, up: [60, 180, 500], hint: 'Hold to squeeze, let go to rest' },
   { id: 'vacuum', name: 'Candy vacuum', does: 'extract', price: 0, up: [120, 320, 800], hint: 'Hold and glide: it swallows everything' },
   { id: 'spatula', name: 'Skin spatula', does: 'extract', price: 200, up: [150, 400, 900], hint: 'Glide the blade under the tips' },
+  { id: 'wax', name: 'Warm wax', does: 'extract', price: 350, up: [180, 450, 1000], hint: 'Spread a strip, let it set, then drag to pull it off' },
   { id: 'clay', name: 'Peel-off mask', does: 'extract', price: 500, up: [200, 500, 1200], hint: 'Paint it on, let it dry, then drag to peel' },
   { id: 'cloth', name: 'Cotton pad', does: 'tidy', price: 0, up: [30, 90, 260], hint: 'Wipe away the loose bits' },
   { id: 'gel', name: 'Cooling gel', does: 'soothe', price: 0, up: [30, 90, 260], hint: 'Brush over the red patches' },
@@ -29,6 +30,8 @@ export const FINISH = [
 export const SPEED = [1, 1.4, 1.9, 2.6]
 export const REACH = [1, 1.15, 1.3, 1.5]
 export const TANK = [40, 60, 90, 140]
+/** Dabs of wax in one strip: it takes everything under it, hard ones too, but it's no mask for a whole face. */
+export const STRIP = [22, 28, 36, 48]
 
 /** Seconds of work a plug takes with the first loop. */
 export const workOf = (r) => 0.28 + r * 26
@@ -70,6 +73,25 @@ export const BOSS = [
 ]
 export const BOSS_COINS = 30
 const isBoss = (n) => n % 5 === 4
+
+/**
+ * Where the work is. From `from` on every third client comes for their back, and later every third
+ * for their ears; specials and bosses (never on those turns) stay on the face. `share`: how many
+ * pores, against a face. `size`: how big they are.
+ */
+export const PLACES = {
+  face: { name: 'Face', what: 'face', share: 1, size: 1 },
+  back: { name: 'Back', what: 'back', from: 7, turn: 1, share: 1, size: 1.6, text: 'Something new: a back! Lots of room for wax and masks.' },
+  ear: { name: 'Ears', what: 'pair of ears', from: 12, turn: 0, share: 0.5, size: 0.72, text: 'Something new: ears! Do both: Find takes you to the other one.' },
+}
+export const placeOf = (n) => (isBoss(n) ? 'face' : (Object.keys(PLACES).find((id) => n >= PLACES[id].from && n % 3 === PLACES[id].turn) ?? 'face'))
+/** The next new place after the nth client, and how many clients until then; or null. */
+export function nextPlace(n) {
+  const id = Object.keys(PLACES).find((k) => PLACES[k].from > n)
+  return id ? { ...PLACES[id], id, left: PLACES[id].from - n } : null
+}
+/** The downloads a client needs. */
+export const filesOf = (client) => (client.place === 'back' ? [`back-${client.sex}`] : ['shape', client.head, 'shirt'])
 
 /** From which client on some pores are hard (gel first) or sore (tweezers only), and how many of them. */
 export const HARD = { from: 3, text: 'Some are rock hard today. Brush cooling gel on those first!' }
@@ -154,9 +176,11 @@ export function clientOf(n, seed, pick) {
   const dark = tone.race === 'african'
   // Four turns between one boss that falls on a third client and the next (every 15).
   const special = isBoss(n) ? 'boss' : n % 3 === 2 ? TURNS[(Math.floor(n / 15) * 4 + Math.floor((n % 15) / 3)) % TURNS.length] : null
-  const pores = poresFor(n)
+  const place = placeOf(n)
+  const pores = Math.round(poresFor(n) * PLACES[place].share)
   return {
     n,
+    place,
     special,
     wish: wishOf(n, seed),
     rare: rareOf(n, seed),
@@ -165,18 +189,20 @@ export function clientOf(n, seed, pick) {
     tone,
     head: `${tone.race}-${sex}`,
     name: from(NAMES[sex]),
-    style: from((sex === 'female' ? FEMALE : MALE)[dark ? 'dark' : 'light']),
+    // Hair that hangs over the ears would be in the way.
+    style: place === 'ear' ? (dark ? 'crop' : sex === 'female' ? 'bun' : 'crop') : from((sex === 'female' ? FEMALE : MALE)[dark ? 'dark' : 'light']),
     hair: dark || tone.id === 'caramel' ? from(['#171315', '#2a1a16', '#23150f']) : from(HAIRS),
     shirt: from(SHIRTS),
     band: from(BANDS),
     brow: { arch: 0.02 + rnd() * 0.05, thick: (sex === 'male' ? 1.25 : 0.85) + rnd() * 0.3 },
+    beard: sex === 'male' ? [0, 0.55, 1][Math.floor(random(seed * 7 + n * 131 + 9)() * 3)] : 0,
     pores: special === 'boss' ? Math.round(pores * 0.45) : special === 'giant' ? Math.round(pores * 0.6) : special === 'tiny' ? Math.min(150, Math.round(pores * 1.3)) : pores,
   }
 }
 
 /** The rush: a minute, pores that fill up again, and the same plain tools for everyone. */
 export const RUSH = { seconds: 60, tools: ['loop', 'tweezers', 'fingers'], from: 2 }
-export const rushClient = (seed) => ({ ...clientOf(0, seed), n: -1, special: null, wish: null, rare: -1, pores: 110 })
+export const rushClient = (seed) => ({ ...clientOf(0, seed), n: -1, place: 'face', special: null, wish: null, rare: -1, pores: 110 })
 export const rushCoins = (score) => Math.floor(score / 4)
 
 /** What coins buy besides tools. Looks only: none of it makes anyone better. */
@@ -256,8 +282,8 @@ export function levelOf(pores) {
 
 /** What the guide has a new player do, and the engine event that finishes each step. */
 export const GUIDE = [
-  { tool: 'loop', show: 'hold', text: 'Hi, I’m Dew! Press and hold on the ring until it pops.', until: 'pop', times: 2 },
-  { tool: 'tweezers', show: 'pull', text: 'Tweezers: press on the ring, then pull away slowly.', until: 'pop', times: 1 },
+  { tool: 'loop', show: 'hold', text: 'Hi, I’m Dew! Press and hold on the ring until it pops.', touch: 'Hi, I’m Dew! Put your finger just below the ring and hold: the tool reaches up to it.', until: 'pop', times: 2 },
+  { tool: 'tweezers', show: 'pull', text: 'Tweezers: press on the ring, then pull away slowly.', touch: 'Tweezers: finger below the ring again, then pull away slowly.', until: 'pop', times: 1 },
   { tool: 'fingers', show: 'hold', text: 'Fingers: press and hold. They squeeze a few at once!', until: 'pop', times: 2 },
   { tool: 'vacuum', show: 'rub', text: 'The vacuum: press and glide. It swallows them all!', until: 'pop', times: 3 },
   { tool: 'cloth', show: 'rub', text: 'Press and rub to wipe up the loose bits.', until: 'wipe', times: 3 },

@@ -26,6 +26,19 @@ there still apply to both.
   loading screen and again after an upgrade, polish or mask (`engine/photo.js`, `pics.js`): never draw an icon by hand.
 - **Guide** (`GUIDE` in `rules.js`): eight steps, only for someone's first time. A finger shows what to do, only that step's
   tool is lit, Skip ends it, Settings plays it again. A step with nothing left to do passes by itself.
+- **On touch the tool works above the finger** (`lift()` in `Spa.js`, 62-86 px), or the finger hides the pop. Whatever aims
+  or points at a spot adds it. Settings can put it back under the finger. While a finger works, the side buttons fade (`.working`).
+- **Nobody leaves before the whole face is done:** every pore popped, tidied, cooled and closed. There is no Finish button;
+  Find glows when 4 spots or fewer are left. The Rush is the exception.
+- **Warm wax** (350 coins): spread a strip (`STRIP` dabs), it sets in a second, a drag pulls it off. It shares the clay's sheet
+  (`clay.wax`), takes hard pores too, never sore ones or a boss. A pulled sheet leaves sideways (`clay.off`), never at the camera.
+- **Places** (`PLACES` in `rules.js` and `engine/places.js`): every third client from the 8th on comes for their back, every third
+  from the 13th for their ears; specials, bosses and the Rush stay on the face. Ears are the same heads seen from the side, with
+  their own paint uv. A back is its own model (`back-*.bin`, 0.3 MB, fetched when it's next): turned round so that it looks
+  along +z like a face, in towels, open where nobody can look, so the camera only goes `yaw` round it. After changing where
+  pores go, check that the camera can see every one of them: a client can't leave before all are done.
+- **Skin looks real through small things, kept faint:** relief and pigment in the detail texture, moles and freckles (extra
+  instances of the holes), stubble, a soft tool shadow worked out per vertex. Strong freckles look like pores.
 - **Calm by default:** a client has no timer. The clock is only in the **Rush** (60 s, from the third client, the same
   plain tools for everyone). Every third client is special (`SPECIALS`); staying away never costs anything (`daily.js`).
 - **Challenges** (numbers and texts in `rules.js`), never in the Rush, never a "game over":
@@ -57,7 +70,11 @@ Measured 2026-12-29 on a fast laptop, 150 pores on one face (the game has 46-64 
 | Slowest frame       | 17 ms  | 17 ms   | 18 ms   |
 
 After the challenges and the optimizing (same day): at most 12 calls and 88.4k / 121.1k / 145.1k triangles, slowest frame 18 ms.
-A close-up on LOW drawn without a graphics card, only for comparing: 24 ms at 390x844 (36 before), 41 ms at 1366x768 (66).
+After the wax and the realism (same day): at most 11 calls with 150 pores (13 seen in a Rush) and the same triangles, textures and
+frame times. Without a graphics card a phone close-up on LOW went from 23.5 to 27 ms: the skin's shader is what to trim first.
+Backs and ears are lighter than faces: at most 7 and 10 calls, 64.0k / 93.9k / 117.9k triangles with 150 pores on a back, 72.2k (LOW)
+and 112.0k (HIGH) on ears; without a graphics card 17 and 21 ms against 27.5 for a face.
+A close-up on LOW, before that, drawn without a graphics card, only for comparing: 24 ms at 390x844 (36 before), 41 ms at 1366x768 (66).
 
 Download before playable 0.93 MB; on Fast 4G with a 4x slower CPU 0.8 s to the first choice and 1.7 s from Start to
 playing, even for someone who taps Start at once; SDK excluded.
